@@ -6,7 +6,7 @@ import type { MusicItem, MusicPage } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
 import type { MenuEntry } from '../ContextMenu';
 import { Icon } from '../Icon';
-import { Artwork, LikedArt, PrimaryActions, Status, TrackList, countLabel, totalDuration } from '../media';
+import { ArtistNames, Artwork, LikedArt, PrimaryActions, Status, TrackList, countLabel, totalDuration } from '../media';
 import { useMusic } from '../MusicContext';
 import { ConfirmDialog, PlaylistForm } from '../PlaylistDialogs';
 import { firstPlayable } from './LibraryPage';
@@ -30,6 +30,9 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
   const header = page?.header ?? null;
   const owned = music.connected && kind === 'playlist' && !liked && header?.owned === true;
   const title = header?.title ?? item.title;
+  // The album's artists, linked: from the page, else from its songs.
+  const albumLinks = header?.artists?.length ? header.artists : items.find((entry) => entry.artists?.length)?.artists ?? item.artists;
+  const albumArtist = header?.artists?.length ? header.artists.map((link) => link.name).join(', ') : item.artist || null;
   // Someone else's playlist (not a generated mix) can be saved to the library.
   const savable = music.connected && kind === 'playlist' && !liked && !owned && page !== null && inLibrary !== null
     && !/^(?:VL)?RD/u.test(item.id);
@@ -90,15 +93,25 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
       <header className="collection-header" onContextMenu={(event) => music.menu(event, item)}>
         {liked ? <LikedArt /> : <Artwork url={item.artUrl} large />}
         <div className="collection-meta">
-          <span className="eyebrow">{liked ? 'Playlist' : kind === 'album' ? 'Album' : 'Playlist'}
+          <span className="eyebrow">{liked ? 'Playlist' : kind === 'album' ? header?.category ?? 'Album' : 'Playlist'}
             {owned && header?.privacy && <span className="privacy-badge">{PRIVACY_LABEL[header.privacy]}</span>}</span>
           <h1>{title}</h1>
           {header?.description && <p className="collection-description">{header.description}</p>}
-          <p data-loading={page ? undefined : true}>
-            {[item.artist, trackCountDetail(item.detail) ? null : item.detail,
-              page ? `${countLabel(items.length, Boolean(page.continuation))} songs` : '0 songs',
-              page ? (items.length ? totalDuration(items) : null) : '0 min'].filter(Boolean).join(' · ')}
-          </p>
+          {kind === 'album' ? (
+            // Artist (linked) · year · songs · length.
+            <p data-loading={page ? undefined : true}>
+              <ArtistNames text={albumArtist} links={albumLinks} />
+              {[header?.year ?? (trackCountDetail(item.detail) ? null : item.detail),
+                page ? `${countLabel(items.length, Boolean(page.continuation))} songs` : '0 songs',
+                page ? (items.length ? totalDuration(items) : null) : '0 min'].filter(Boolean).map((part) => ` · ${part}`).join('')}
+            </p>
+          ) : (
+            <p data-loading={page ? undefined : true}>
+              {[item.artist, trackCountDetail(item.detail) ? null : item.detail,
+                page ? `${countLabel(items.length, Boolean(page.continuation))} songs` : '0 songs',
+                page ? (items.length ? totalDuration(items) : null) : '0 min'].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
       </header>
       <PrimaryActions disabled={!music.canPlay || !items.some((entry) => entry.available)}
@@ -122,6 +135,13 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
       {busy && !page && <TrackList items={[]} label={title} showAlbum={kind === 'playlist'} liked={liked} placeholder />}
       <Status busy={false} error={error} onRetry={retry} empty={page && items.length === 0 ? 'No songs' : null} />
       {items.length > 0 && <TrackList items={items} label={title} showAlbum={kind === 'playlist'} liked={liked} extraMenu={rowMenu} source={item} />}
+      {kind === 'album' && page && (header?.released || header?.copyright) && (
+        <footer className="album-footnotes">
+          {header.released && <p>{header.released}</p>}
+          {items.length > 0 && <p>{`${items.length} ${items.length === 1 ? 'song' : 'songs'}, ${totalDuration(items)}`}</p>}
+          {header.copyright && <p>{header.copyright}</p>}
+        </footer>
+      )}
       {page?.continuation && items.length < MAX_LOADED && (
         <button type="button" className="load-more" onClick={() => void loadMore()} disabled={more.busy}>
           {more.busy && <span className="inline-spinner" aria-hidden="true" />}

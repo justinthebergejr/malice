@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { getAudioEngine } from '../core/audio/AudioEngine';
 import { easeInOutSine, easeOutCubic, lineAt, tempoFromKicks, typeLines, wordAt, type TypeLine, type TypeWord } from '../core/lyrics/typography';
+import { DEFAULT_TYPE_STYLE, TYPE_FONTS, type TypeStyle } from '../core/lyrics/typeStyle';
 import type { LyricsState } from '../features/lyrics/useLyrics';
 
 /** Kick detection: bass this far above its running average, at most this often. */
@@ -14,6 +15,8 @@ const ENTER_SLOW_MS = 560;
 const ENTER_FAST_MS = 340;
 /** A word replaced by the next (one-word layouts) backs away over this long. */
 const EXIT_MS = 420;
+/** A word held at least this long swells and glows while it lasts. */
+const HOLD_MS = 700;
 /** Between lines longer than this, the screen rests (breathing dots). */
 const REST_MS = 1800;
 /** Old lines kept behind the current one, out of focus. */
@@ -60,10 +63,12 @@ interface Mote { x: number; y: number; speed: number; size: number; phase: numbe
  * the background, motes and sparkles are one canvas behind them. One animation loop drives
  * both; React only renders the empty frame.
  */
-export function TypographyView({ lyrics, currentTime }: {
+export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_STYLE }: {
   lyrics: LyricsState;
   /** The lyric clock in seconds (the audio clock with the song's timing fix applied). */
   currentTime: () => number;
+  /** The listener's colours and font for this song (saved per song, album or everywhere). */
+  appearance?: TypeStyle;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLCanvasElement>(null);
@@ -74,6 +79,10 @@ export function TypographyView({ lyrics, currentTime }: {
   const lines = useMemo(() => typeLines(found), [found]);
   const clock = useRef(currentTime);
   clock.current = currentTime;
+  // Colours are read live by the animation loop; a new font needs the words laid out again.
+  const look = useRef(appearance);
+  look.current = appearance;
+  const fontChoice = appearance.font;
 
   useEffect(() => {
     const host = root.current;
@@ -89,12 +98,16 @@ export function TypographyView({ lyrics, currentTime }: {
     const engine = getAudioEngine();
     const bins = new Uint8Array(engine.analyser.frequencyBinCount);
     const style = getComputedStyle(host);
-    const font = style.getPropertyValue('--heading').trim() || 'system-ui, sans-serif';
+    const chosenFont = TYPE_FONTS[fontChoice];
+    const font = chosenFont.family ?? (style.getPropertyValue('--heading').trim() || 'system-ui, sans-serif');
     const color = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-    const readPalette = () => ({
-      colors: [color('--ambient-1', '#2a1f1d'), color('--ambient-2', '#3a2420'), color('--ambient-3', '#1f1a24'), color('--ambient-4', '#15161c')],
-      accent: color('--accent', '#ff6a4d'),
-    });
+    const readPalette = () => {
+      const chosen = look.current;
+      const colors = chosen.background === 'solid' ? [chosen.bg1, chosen.bg1, chosen.bg1, chosen.bg1]
+        : chosen.background === 'gradient' ? [chosen.bg1, chosen.bg2, chosen.bg2, chosen.bg1]
+          : [color('--ambient-1', '#2a1f1d'), color('--ambient-2', '#3a2420'), color('--ambient-3', '#1f1a24'), color('--ambient-4', '#15161c')];
+      return { colors, accent: chosen.highlight || color('--accent', '#ff6a4d'), custom: chosen.background !== 'auto', from: chosen };
+    };
     let palette = readPalette();
     let paletteAt = 0;
     let average = 0.2;
@@ -151,7 +164,7 @@ export function TypographyView({ lyrics, currentTime }: {
     observer?.observe(host);
 
     const fontOf = (size: number, weight: number, serif: boolean) =>
-      serif ? `italic ${Math.min(weight, 700)} ${size}px ${SERIF}` : `${weight} ${size}px ${font}`;
+      serif ? `italic ${Math.min(weight, 700)} ${size}px ${SERIF}` : `${Math.min(weight, chosenFont.weight)} ${size}px ${font}`;
     const measure = (text: string, size: number, weight = 900, serif = false) => {
       if (!measurer) return text.length * size * 0.55;
       measurer.font = fontOf(size, weight, serif);
@@ -162,108 +175,111 @@ export function TypographyView({ lyrics, currentTime }: {
       Math.max(12, Math.min((width * share * 100) / Math.max(1, measure(text, 100, weight, serif)), most));
     const big = () => Math.min(height * 0.3, width * 0.24);
 
-    /** Where every word of a line sits, by the line's layout. */
-    /** A duet: lines are placed on their singer's side of the screen. */
-    const duet = lines.some((line) => line.voice === 1);
-    /** -1 left (the lead), 1 right (the other singer), 0 when there is only one voice. */
-    const sideOf = (line: TypeLine) => (duet ? (line.voice ? 1 : -1) : 0);
+    /** Italic serif words read smaller than the heavy sans at the same size: a little bigger. */
+    const SERIF_BOOST = 1.12;
 
+    /** Where every word of a line sits, by the line's layout. */
     const layout = (line: TypeLine, look: Look): Spot[] => {
       const most = big();
-      // In a duet each singer gets a bit less than the width, off to their side.
-      const room = duet && line.layout !== 'stack' ? 0.78 : 1;
-      const fitRoom = (text: string, share: number, limit: number, weight = 900, serif = false) => fit(text, share * room, limit, weight, serif);
       const text = (word: TypeWord) => word.text;
       const serifFor = (word: TypeWord) => look === 'serif' && word.emphasis;
-      const plain = (x: number, y: number, size: number, word: TypeWord, extra: Partial<Spot> = {}): Spot =>
-        ({ x, y, z: 0, rz: 0, size, left: false, serif: serifFor(word), ...extra });
+      /** A word's size in a row of `size`: serif accents a touch bigger. */
+      const sized = (word: TypeWord, size: number) => (serifFor(word) ? size * SERIF_BOOST : size);
+      const plain = (x: number, y: number, size: number, word: TypeWord, extra: Partial<Spot> = {}): Spot => ({
+        // Italic serifs sit high in their box; nudge them down onto the line's baseline.
+        x, y: y + (serifFor(word) ? size * 0.07 : 0), z: 0, rz: 0, size, left: false, serif: serifFor(word), ...extra,
+      });
+      /** Words wrapped into rows no wider than `maxWidth`, every word measured as drawn. */
       const rowsOf = (words: TypeWord[], size: number, maxWidth: number) => {
         const space = measure(' ', size);
         const rows: { word: TypeWord; width: number }[][] = [[]];
         let used = 0;
         for (const word of words) {
-          const w = measure(text(word), size, 900, serifFor(word));
+          const w = measure(text(word), sized(word, size), 900, serifFor(word));
           if (used + w > maxWidth && rows[rows.length - 1].length) { rows.push([]); used = 0; }
           rows[rows.length - 1].push({ word, width: w });
           used += w + space;
         }
         return { rows, space };
       };
-      const placeRows = (words: TypeWord[], size: number, maxWidth: number, centreY: number, spots: Map<TypeWord, Spot>) => {
+      /** Rows of one size, as a block whose top is at `top`. Returns the block's height. */
+      const placeRows = (words: TypeWord[], size: number, maxWidth: number, top: number, spots: Map<TypeWord, Spot>) => {
         const { rows, space } = rowsOf(words, size, maxWidth);
-        const lineHeight = size * 1.1;
+        const lineHeight = size * 1.08;
         rows.forEach((row, rowIndex) => {
           const total = row.reduce((sum, item) => sum + item.width, 0) + space * (row.length - 1);
           let x = -total / 2;
-          const y = centreY - ((rows.length - 1) * lineHeight) / 2 + rowIndex * lineHeight;
-          for (const item of row) { spots.set(item.word, plain(x + item.width / 2, y, size, item.word)); x += item.width + space; }
+          const y = top + lineHeight * (rowIndex + 0.5);
+          for (const item of row) { spots.set(item.word, plain(x + item.width / 2, y, sized(item.word, size), item.word)); x += item.width + space; }
         });
+        return rows.length * lineHeight;
       };
+      const blockHeight = (words: TypeWord[], size: number, maxWidth: number) => rowsOf(words, size, maxWidth).rows.length * size * 1.08;
       const spots = new Map<TypeWord, Spot>();
       switch (line.layout) {
         case 'punch':
         case 'drop':
           for (const word of line.words) {
-            spots.set(word, plain(0, 0, fitRoom(text(word), word.emphasis ? 0.8 : 0.64, most * (word.emphasis ? 1.15 : 1), 900, serifFor(word)), word));
+            spots.set(word, plain(0, 0, fit(text(word), word.emphasis ? 0.8 : 0.64, most * (word.emphasis ? 1.15 : 1), 900, serifFor(word)), word));
           }
           break;
         case 'build': {
-          const size = Math.min(most * 0.55, fitRoom(line.words.map(text).join(' '), 1.4, most * 0.55));
-          placeRows(line.words, size, width * 0.82 * room, 0, spots);
+          const size = Math.min(most * 0.55, fit(line.words.map(text).join(' '), 1.4, most * 0.55));
+          const maxWidth = width * 0.82;
+          placeRows(line.words, size, maxWidth, -blockHeight(line.words, size, maxWidth) / 2, spots);
           break;
         }
         case 'split': {
+          // Two blocks, small over large, stacked by their real heights so rows never
+          // overlap and the gap between them stays even.
           const half = Math.ceil(line.words.length / 2);
           const top = line.words.slice(0, half);
           const bottom = line.words.slice(half);
-          const small = Math.min(most * 0.36, fitRoom(top.map(text).join(' '), 0.6, most * 0.36));
-          const large = bottom.length ? Math.min(most * 0.62, fitRoom(bottom.map(text).join(' '), 0.84, most * 0.62)) : 0;
-          const gap = small * 0.7 + large * 0.55;
-          placeRows(top, small, width * 0.8 * room, bottom.length ? -gap / 2 : 0, spots);
-          if (bottom.length) placeRows(bottom, large, width * 0.86 * room, gap / 2, spots);
+          const small = Math.min(most * 0.36, fit(top.map(text).join(' '), 0.6, most * 0.36));
+          const large = bottom.length ? Math.min(most * 0.62, fit(bottom.map(text).join(' '), 0.84, most * 0.62)) : 0;
+          const topHeight = blockHeight(top, small, width * 0.8);
+          const bottomHeight = bottom.length ? blockHeight(bottom, large, width * 0.86) : 0;
+          const gap = bottom.length ? small * 0.12 : 0;
+          const start = -(topHeight + gap + bottomHeight) / 2;
+          placeRows(top, small, width * 0.8, start, spots);
+          if (bottom.length) placeRows(bottom, large, width * 0.86, start + topHeight + gap, spots);
           break;
         }
         case 'stack': {
           const row = Math.min((height * 0.68) / Math.max(3, line.words.length), most * 0.6);
           const top = -height * 0.04 - (row * line.words.length) / 2 + row / 2;
           line.words.forEach((word, index) => {
-            const size = Math.min(fitRoom(text(word), 0.8, row * 0.95, 900, serifFor(word)), row * 0.95);
+            const size = Math.min(fit(text(word), 0.8, row * 0.95, 900, serifFor(word)), row * 0.95);
             spots.set(word, plain(-width * 0.4, top + index * row, size, word, { left: true }));
           });
-          // The other singer's stack hangs from the right edge instead, mirrored.
-          if (sideOf(line) === 1) {
-            const widest = Math.max(...line.words.map((word) => {
-              const spot = spots.get(word);
-              return spot ? measure(text(word), spot.size, 900, spot.serif) : 0;
-            }));
-            for (const word of line.words) { const spot = spots.get(word); if (spot) spot.x = width * 0.4 - widest; }
-          }
           break;
         }
         case 'scatter': {
-          // Their own spots on a loose grid, a little off-true and at different depths.
-          const cols = Math.min(3, line.words.length);
-          const rows = Math.ceil(line.words.length / cols);
-          const cellW = (width * 0.82 * room) / cols;
-          const cellH = Math.min((height * 0.66) / rows, most);
-          line.words.forEach((word, index) => {
-            const col = index % cols;
-            const row = Math.floor(index / cols);
-            const size = Math.min(fitRoom(text(word), (cellW / width) * 0.88, cellH * 0.7, 900, serifFor(word)), cellH * 0.7) * (word.emphasis ? 1.08 : 1);
-            spots.set(word, plain(
-              -width * 0.41 * room + (col + 0.5) * cellW + word.jitter[0] * cellW * 0.08,
-              (row - (rows - 1) / 2) * cellH + word.jitter[1] * cellH * 0.1,
-              size, word, { z: word.jitter[2] * 90, rz: word.jitter[2] * 4 },
-            ));
+          // A loose paste-up: rows of up to three words, each row one size (so a long word
+          // isn't shrunk to fit a narrow cell), a little off-true and at different depths.
+          const perRow = Math.min(3, line.words.length);
+          const rows: TypeWord[][] = [];
+          for (let at = 0; at < line.words.length; at += perRow) rows.push(line.words.slice(at, at + perRow));
+          const rowH = Math.min((height * 0.66) / rows.length, most);
+          rows.forEach((row, rowIndex) => {
+            const size = Math.min(rowH * 0.7, fit(row.map(text).join('  '), 0.8, rowH * 0.7));
+            const gapX = measure(' ', size) * 1.8;
+            const widths = row.map((word) => measure(text(word), sized(word, size) * (word.emphasis ? 1.08 : 1), 900, serifFor(word)));
+            const total = widths.reduce((sum, w) => sum + w, 0) + gapX * (row.length - 1);
+            let x = -total / 2;
+            row.forEach((word, at) => {
+              spots.set(word, plain(
+                x + widths[at] / 2 + word.jitter[0] * gapX * 0.25,
+                (rowIndex - (rows.length - 1) / 2) * rowH + word.jitter[1] * rowH * 0.1,
+                sized(word, size) * (word.emphasis ? 1.08 : 1), word, { z: word.jitter[2] * 90, rz: word.jitter[2] * 4 },
+              ));
+              x += widths[at] + gapX;
+            });
           });
           break;
         }
       }
-      const shift = line.layout === 'stack' ? 0 : sideOf(line) * width * 0.13;
-      return line.words.map((word) => {
-        const spot = spots.get(word) ?? plain(0, 0, most * 0.5, word);
-        return { ...spot, x: spot.x + shift };
-      });
+      return line.words.map((word) => spots.get(word) ?? plain(0, 0, most * 0.5, word));
     };
 
     const makeWord = (word: TypeWord, spot: Spot, parent: HTMLElement, split: boolean, weight = 900, extra = ''): WordNode => {
@@ -310,8 +326,7 @@ export function TypographyView({ lyrics, currentTime }: {
       const group: Group = {
         index, line, el, words: [], backing: [], motion, look,
         echo: (line.layout === 'punch' || line.layout === 'drop') && fract(line.seed * 23.9) < 0.6,
-        // Old lines back away on their singer's side (or a seeded side when there is one).
-        depth: 0, side: sideOf(line) || (fract(line.seed * 9.1) < 0.5 ? -1 : 1), focused: true, last: '',
+        depth: 0, side: fract(line.seed * 9.1) < 0.5 ? -1 : 1, focused: true, last: '',
       };
       group.words = line.words.map((word, at) => {
         const showy = motionFor(group, word);
@@ -339,9 +354,7 @@ export function TypographyView({ lyrics, currentTime }: {
         const total = widths.reduce((sum, w) => sum + w, 0) + space * (widths.length - 1);
         const low = line.layout !== 'punch' && line.layout !== 'drop' && line.layout !== 'build';
         const y = low ? height * 0.4 : big() * 0.85;
-        let x = line.layout === 'stack'
-          ? (sideOf(line) === 1 ? width * 0.4 - total : -width * 0.4)
-          : -total / 2 + sideOf(line) * width * 0.13;
+        let x = line.layout === 'stack' ? -width * 0.4 : -total / 2;
         group.backing = line.backing.map((word, at) => {
           const node = makeWord(word, { x: x + widths[at] / 2, y, z: 0, rz: 0, size, left: false, serif: false }, el, false, weight, ' type-backing');
           x += widths[at] + space;
@@ -394,7 +407,15 @@ export function TypographyView({ lyrics, currentTime }: {
       return word.beats && (base === 'letters' || base === 'flipLetters') ? 'rise' : base;
     };
 
-    /** A hyphenated word's beats: waiting dim, each lifting into full light as it is sung. */
+    const hold = (node: WordNode, amount: number) => {
+      const key = amount.toFixed(3);
+      if (node.el.dataset.hold === key) return;
+      node.el.dataset.hold = key;
+      node.el.style.letterSpacing = amount > 0.001 ? `${(0.045 * amount).toFixed(4)}em` : '';
+      node.el.style.setProperty('--hold', key);
+    };
+
+    /** A word's beats (syllables, or the parts of "na-na-na"): waiting dim, each lifting into full light as it is sung. */
     const applyBeats = (node: WordNode, ms: number) => {
       node.word.beats?.forEach((beat, index) => {
         const span = node.beats[index];
@@ -402,7 +423,7 @@ export function TypographyView({ lyrics, currentTime }: {
         const key = lit.toFixed(3);
         if (!span || span.dataset.t === key) return;
         span.dataset.t = key;
-        span.style.opacity = (0.28 + 0.72 * lit).toFixed(3);
+        span.style.opacity = (0.35 + 0.65 * lit).toFixed(3);
         span.style.transform = lit < 1 ? `translateY(${((1 - lit) * node.spot.size * 0.1).toFixed(1)}px) scale(${(0.94 + 0.06 * lit).toFixed(3)})` : '';
       });
     };
@@ -444,7 +465,13 @@ export function TypographyView({ lyrics, currentTime }: {
         } else if (!oneAtATime && index < current) {
           shown = { ...shown, opacity: line.layout === 'stack' ? 0.45 : 0.6 };
         }
+        // A held word swells a touch, opens its letters and glows while it lasts, then settles.
+        const holding = reduced || node.word.endMs - node.word.startMs < HOLD_MS ? 0
+          : easeInOutSine(clamp01((ms - node.word.startMs) / (node.word.endMs - node.word.startMs)))
+            * (1 - easeOutCubic(clamp01((ms - node.word.endMs) / 450)));
+        if (holding > 0) shown = { ...shown, scale: shown.scale * (1 + 0.06 * holding) };
         apply(node, shown);
+        hold(node, holding);
         if (node.letters.length) applyLetters(node, motion, ms);
         if (node.beats.length) applyBeats(node, ms);
         // Echoes ease out behind a big word once it has landed.
@@ -507,7 +534,8 @@ export function TypographyView({ lyrics, currentTime }: {
       gradient.addColorStop(1, palette.colors[(shift + 2) % palette.colors.length]);
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      // The song's own colours are darkened for contrast; a chosen colour is shown as chosen.
+      ctx.fillStyle = palette.custom ? 'rgba(0, 0, 0, 0.08)' : 'rgba(0, 0, 0, 0.3)';
       ctx.fillRect(0, 0, width, height);
       if (!reduced) {
         // A warm light leak wandering slowly round the edges.
@@ -603,7 +631,7 @@ export function TypographyView({ lyrics, currentTime }: {
       const steps = dt / (1000 / 60);
       lastFrame = now;
       const ms = clock.current() * 1000;
-      if (now - paletteAt > 1000) { palette = readPalette(); paletteAt = now; }
+      if (now - paletteAt > 1000 || palette.from !== look.current) { palette = readPalette(); paletteAt = now; }
 
       // Tempo and energy (heard, never shown on the beat): set how lively the moves are.
       engine.readFrequency(bins);
@@ -676,8 +704,7 @@ export function TypographyView({ lyrics, currentTime }: {
       const aim = reduced || !line ? { x: 0, y: 0, rx: 0, ry: 0 } : {
         x: (fract(seed * 3.7) - 0.5) * width * 0.03,
         y: (fract(seed * 5.3) - 0.5) * height * 0.025,
-        // In a duet the camera also leans a little toward whoever is singing.
-        ry: (fract(seed * 11.3) - 0.5) * (8 + 8 * intensity) + Math.sin(orbit) * 1.5 - (line ? sideOf(line) : 0) * 3,
+        ry: (fract(seed * 11.3) - 0.5) * (8 + 8 * intensity) + Math.sin(orbit) * 1.5,
         rx: (fract(seed * 19.1) - 0.5) * (5 + 4 * intensity) + Math.cos(orbit * 0.8) * 1,
       };
       const glide = 1 - CAMERA_EASE ** steps;
@@ -702,10 +729,14 @@ export function TypographyView({ lyrics, currentTime }: {
       observer?.disconnect();
       for (const group of groups) group.el.remove();
     };
-  }, [lines]);
+  }, [lines, fontChoice]);
 
+  const colors = {
+    ...(appearance.text ? { '--type-text': appearance.text } : {}),
+    ...(appearance.highlight ? { '--type-highlight': appearance.highlight } : {}),
+  } as CSSProperties;
   return (
-    <div ref={root} className="type-view" role="img" aria-label="Typography edit of the lyrics">
+    <div ref={root} className="type-view" role="img" aria-label="Typography edit of the lyrics" style={colors}>
       <canvas ref={backdrop} className="type-backdrop" />
       <div className="type-stage"><div ref={world} className="type-world" /></div>
     </div>

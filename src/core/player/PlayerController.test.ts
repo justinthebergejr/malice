@@ -132,6 +132,29 @@ describe('PlayerController', () => {
     controller.dispose();
   });
 
+  it('keeps the listener queue in order, in front of Up Next', async () => {
+    const controller = new PlayerController({
+      engine: engineArg(fakeEngine()), resolveSource: async () => 'http://127.0.0.1/m/a',
+    });
+    await controller.playQueue([makeTrack('yt:a'), makeTrack('yt:u1'), makeTrack('yt:u2')], 0);
+    await controller.enqueue([makeTrack('yt:q1')], 'end');
+    await controller.enqueue([makeTrack('yt:q2')], 'end');
+    await controller.enqueue([makeTrack('yt:radio')], 'append');
+    let snapshot = controller.getSnapshot();
+    expect(snapshot.queue.map((track) => track.id)).toEqual(['yt:a', 'yt:q1', 'yt:q2', 'yt:u1', 'yt:u2', 'yt:radio']);
+    expect(snapshot.queued).toBe(2);
+    await controller.enqueue([makeTrack('yt:first')], 'next');
+    expect(controller.getSnapshot().queue.slice(1, 4).map((track) => track.id)).toEqual(['yt:first', 'yt:q1', 'yt:q2']);
+    controller.setShuffle(true);
+    expect(controller.getSnapshot().queue.slice(1, 4).map((track) => track.id)).toEqual(['yt:first', 'yt:q1', 'yt:q2']);
+    controller.setShuffle(false);
+    snapshot = controller.getSnapshot();
+    expect(snapshot.queue.map((track) => track.id)).toEqual(['yt:a', 'yt:first', 'yt:q1', 'yt:q2', 'yt:u1', 'yt:u2', 'yt:radio']);
+    await controller.next();
+    expect(controller.getSnapshot()).toMatchObject({ queued: 2, track: { id: 'yt:first' } });
+    controller.dispose();
+  });
+
   it('plays repeated collection occurrences at the selected queue index', async () => {
     const engine = fakeEngine();
     const controller = new PlayerController({

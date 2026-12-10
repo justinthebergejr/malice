@@ -47,6 +47,13 @@ export interface PlaylistHeader {
   privacy: 'PUBLIC' | 'UNLISTED' | 'PRIVATE' | null;
   /** The signed-in account can edit this playlist. */
   owned: boolean;
+  /** Albums only: kind, release year, full release date and copyright line, when shown. */
+  category?: 'Album' | 'Single' | 'EP';
+  year?: string;
+  released?: string;
+  copyright?: string;
+  /** Albums only: the artists, linkable. */
+  artists?: ArtistLink[];
 }
 export interface MusicPage {
   items: MusicItem[];

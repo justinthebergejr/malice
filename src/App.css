@@ -2792,28 +2792,89 @@ h1, h2, h3, p { margin: 0; }
 .type-world, .type-line { position: absolute; transform-style: preserve-3d; }
 .type-world { inset: 0; will-change: transform; }
 .type-line { left: 50%; top: 50%; width: 0; height: 0; will-change: transform, opacity, filter; }
+.type-view {
+  /* Typography colours: the listener's per-song/album choice, else white and the app accent. */
+  --type-text: #fff;
+  --type-highlight: var(--accent);
+}
 .type-word {
+  --hold: 0;
   position: absolute;
   left: 0;
   top: 0;
-  color: #fff;
+  color: var(--type-text);
   line-height: 1;
   white-space: pre;
   transform-style: preserve-3d;
   will-change: transform, opacity, filter;
-  text-shadow: 0 0.04em 0.3em rgb(0 0 0 / 0.35);
+  /* A held word glows while it lasts (--hold 0 → 1). */
+  text-shadow:
+    0 0 calc(var(--hold) * 0.5em) color-mix(in srgb, var(--type-highlight) calc(var(--hold) * 60%), transparent),
+    0 0.04em 0.3em rgb(0 0 0 / 0.35);
 }
 .type-word.is-emphasis {
-  color: var(--accent);
-  text-shadow: 0 0 0.35em color-mix(in srgb, var(--accent) 45%, transparent), 0 0.04em 0.3em rgb(0 0 0 / 0.35);
+  color: var(--type-highlight);
+  text-shadow:
+    0 0 calc(0.35em + var(--hold) * 0.3em) color-mix(in srgb, var(--type-highlight) 45%, transparent),
+    0 0.04em 0.3em rgb(0 0 0 / 0.35);
 }
 .type-word.type-echo {
   color: transparent;
   text-shadow: none;
-  -webkit-text-stroke: 1.5px var(--accent);
+  -webkit-text-stroke: 1.5px var(--type-highlight);
 }
-.type-word.type-backing { color: rgb(255 255 255 / 0.92); }
-/* The second singer in a duet: a touch of the accent in their words. */
-.type-line.is-alt .type-word:not(.is-emphasis):not(.type-echo) { color: color-mix(in srgb, var(--accent) 28%, #fff); }
+.type-word.type-backing { color: color-mix(in srgb, var(--type-text) 92%, transparent); }
+/* The second singer in a duet: a touch of the highlight in their words. */
+.type-line.is-alt .type-word:not(.is-emphasis):not(.type-echo) { color: color-mix(in srgb, var(--type-highlight) 28%, var(--type-text)); }
 .type-letter { display: inline-block; white-space: pre; transform-origin: 50% 60%; }
 .type-beat { display: inline-block; white-space: pre; transform-origin: 50% 80%; }
+
+/* ---- Immersive: typography style panel ------------------------------------------------ */
+.type-style-panel {
+  position: absolute;
+  right: 24px;
+  bottom: 120px;
+  z-index: 6;
+  display: grid;
+  gap: 12px;
+  width: min(400px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 16px;
+  background: rgb(22 19 20 / 0.88);
+  color: #e9e2de;
+  font-size: 13px;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+}
+.type-style-head { display: flex; align-items: center; justify-content: space-between; }
+.type-style-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.type-style-head .ghost-icon { width: 30px; height: 30px; color: #e9e2de; }
+.type-style-row { display: grid; grid-template-columns: 86px 1fr; align-items: center; gap: 10px; }
+.type-style-row > span:first-child { color: rgb(233 226 222 / 0.7); }
+.type-style-row .segmented { justify-self: start; }
+.type-style-colors { grid-template-columns: 86px auto auto; justify-content: start; }
+.type-style-color { display: inline-flex; align-items: center; gap: 8px; }
+.type-style-panel .color-field { background: rgb(255 255 255 / 0.06); color: rgb(233 226 222 / 0.8); }
+.type-style-note { margin: -4px 0 0 96px; color: rgb(233 226 222 / 0.6); }
+.type-style-fonts > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-style-fonts button {
+  padding: 5px 10px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 999px;
+  background: transparent;
+  color: #e9e2de;
+  font-size: 13px;
+}
+.type-style-fonts button[aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
+.type-style-foot { display: flex; justify-content: flex-end; }
+
+/* Album page: release date, length and copyright under the songs. */
+.album-footnotes { display: grid; gap: 2px; margin: 24px 0 8px; color: var(--muted); font-size: 12.5px; }
+
+/* Phones: with Queue, Lyrics or Info open, the player card above stays put; only the open view scrolls. */
+.product-shell[data-layout='compact'] .now-playing[data-sheet]:not([data-sheet='none']) .np-player {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.product-shell[data-layout='compact'] .np-context-body { overscroll-behavior: contain; }

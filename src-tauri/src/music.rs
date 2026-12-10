@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ytmapi_rs::auth::noauth::NoAuthToken;
 use ytmapi_rs::auth::AuthToken;
-use ytmapi_rs::common::{AlbumID, ArtistChannelID, PlaylistID, Thumbnail, YoutubeID};
+use ytmapi_rs::common::{AlbumID, AlbumType, ArtistChannelID, PlaylistID, Thumbnail, YoutubeID};
 use ytmapi_rs::continuations::ParseFromContinuable;
 use ytmapi_rs::parse::SearchResultPlaylist;
 use ytmapi_rs::query::search::{AlbumsFilter, ArtistsFilter, PlaylistsFilter, SongsFilter};
@@ -156,6 +156,19 @@ pub(crate) struct PlaylistHeader {
     /// `PUBLIC`, `UNLISTED` or `PRIVATE`, when the account owns the playlist.
     pub privacy: Option<&'static str>,
     pub owned: bool,
+    /// Albums: `Album`, `Single` or `EP`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<&'static str>,
+    /// Albums: the release year, the full release date and the copyright line, when shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copyright: Option<String>,
+    /// Albums: the artists, linkable.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<Link>,
 }
 
 pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) -> Result<Page, String> {
@@ -210,6 +223,9 @@ pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&s
             if continuation.is_some() { return Err("Album continuation unsupported".into()); }
             let q = GetAlbumQuery::new(AlbumID::from_raw(id));
             let raw = request(&q, None, auth)?;
+            // The release date and copyright line aren't in the parsed album; read them from
+            // the page's own text.
+            let (released, copyright) = album_footnotes(&raw);
             let album = ytmapi_rs::process_json::<GetAlbumQuery<'_>, NoAuthToken>(raw, &q)
                 .map_err(response_changed)?;
             let artist = album.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -217,11 +233,21 @@ pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&s
                 .filter_map(|a| artist_link(&a.name, a.id.as_ref().map(|id| id.get_raw()))).collect();
             let album_id = album_link(id);
             let art = artwork(&album.thumbnails);
-            finish(album.tracks.into_iter().map(|s| Item {
+            let header = PlaylistHeader {
+                title: Some(album.title.clone()),
+                description: album.description.clone().filter(|d| !d.trim().is_empty()).map(|d| d.chars().take(5000).collect()),
+                category: Some(match album.category { AlbumType::Single => "Single", AlbumType::EP => "EP", AlbumType::Album => "Album" }),
+                year: Some(album.year.trim().to_owned()).filter(|y| !y.is_empty() && y.len() <= 16),
+                released, copyright, artists: links.clone(),
+                ..PlaylistHeader::default()
+            };
+            let mut page = finish(album.tracks.into_iter().map(|s| Item {
                 id: s.video_id.get_raw().into(), kind: "song", title: s.title, artist: artist.clone(),
                 album: Some(album.title.clone()), duration_sec: duration(&s.duration),
                 art_url: art.clone(), artists: links.clone(), album_id: album_id.clone(), detail: None, available: true,
-            }).collect(), None)
+            }).collect(), None)?;
+            page.header = Some(header);
+            Ok(page)
         }
         // YouTube Music returns channel uploads ("UU") as an empty page; youtube.com has them.
         CollectionKind::Playlist if id.starts_with("UU") || id.starts_with("VLUU") => uploads_page(id, continuation),
@@ -1165,6 +1191,61 @@ fn validate_collection(id: &str, kind: CollectionKind) -> Result<(), String> {
     Ok(())
 }
 
+/// An album page's release date ("January 10, 2020") and copyright line ("℗ 2020 Label"), from
+/// any text on the page. Both are optional: YouTube Music shows them for most albums, not all.
+fn album_footnotes(raw: &str) -> (Option<String>, Option<String>) {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else { return (None, None) };
+    let mut texts = Vec::new();
+    collect_texts(&json, &mut texts, 0);
+    let clean = |text: &str| -> String { text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect() };
+    let copyright = texts.iter().find(|t| t.contains('\u{2117}') || t.contains('\u{a9}')).map(|t| clean(t));
+    let date = regex_lite_date();
+    let released = texts.iter().find_map(|t| date(t)).map(|t| clean(&t));
+    (released, copyright)
+}
+
+/// A long-form release date inside a text, e.g. "January 10, 2020" or "10 January 2020".
+fn regex_lite_date() -> impl Fn(&str) -> Option<String> {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December"];
+    move |text: &str| {
+        let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c == ',' || c == '\u{2022}').filter(|w| !w.is_empty()).collect();
+        let is_year = |w: &str| w.len() == 4 && w.bytes().all(|b| b.is_ascii_digit());
+        let is_day = |w: &str| (1..=2).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_digit());
+        for (at, word) in words.iter().enumerate() {
+            if !MONTHS.contains(word) { continue; }
+            if let (Some(day), Some(year)) = (words.get(at + 1), words.get(at + 2)) {
+                if is_day(day) && is_year(year) { return Some(format!("{word} {day}, {year}")); }
+            }
+            if at >= 1 {
+                if let (Some(day), Some(year)) = (words.get(at - 1), words.get(at + 1)) {
+                    if is_day(day) && is_year(year) { return Some(format!("{day} {word} {year}")); }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Every text run on a page (`text` and `simpleText` fields), joined per run list.
+fn collect_texts(value: &serde_json::Value, out: &mut Vec<String>, depth: usize) {
+    if depth > 60 || out.len() > 4000 { return; }
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(runs) = map.get("runs").and_then(|r| r.as_array()) {
+                let joined: String = runs.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect();
+                if !joined.is_empty() { out.push(joined); }
+            }
+            if let Some(text) = map.get("simpleText").and_then(|t| t.as_str()) { out.push(text.to_owned()); }
+            for (key, child) in map {
+                if key != "runs" { collect_texts(child, out, depth + 1); }
+            }
+        }
+        serde_json::Value::Array(items) => for item in items { collect_texts(item, out, depth + 1); },
+        _ => {}
+    }
+}
+
 fn finish(items: Vec<Item>, continuation: Option<String>) -> Result<Page, String> {
     finish_check(&items)?;
     let continuation = if items.is_empty() { None } else { continuation };
@@ -1362,7 +1443,7 @@ pub(crate) fn playlist_header(json: &serde_json::Value) -> Option<PlaylistHeader
     let privacy = editable.and_then(|e| find_key(e, "musicPlaylistEditHeaderRenderer"))
         .and_then(|e| e.get("privacy")).and_then(|v| v.as_str())
         .and_then(|p| match p { "PUBLIC" => Some("PUBLIC"), "UNLISTED" => Some("UNLISTED"), "PRIVATE" => Some("PRIVATE"), _ => None });
-    Some(PlaylistHeader { title, description, privacy, owned: editable.is_some() })
+    Some(PlaylistHeader { title, description, privacy, owned: editable.is_some(), ..PlaylistHeader::default() })
 }
 
 /// The follow button on an artist header, when the page was read signed in.
@@ -1455,6 +1536,22 @@ fn shelf_continuation(shelf: &serde_json::Value) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn album_release_date_and_copyright() {
+        let raw = serde_json::json!({"contents": {"a": [
+            {"runs": [{"text": "11 songs"}, {"text": " \u{2022} "}, {"text": "45 minutes"}]},
+            {"simpleText": "January 10, 2020"},
+            {"runs": [{"text": "\u{2117} 2020 Example Records"}]},
+        ]}}).to_string();
+        let (released, copyright) = super::album_footnotes(&raw);
+        assert_eq!(released.as_deref(), Some("January 10, 2020"));
+        assert_eq!(copyright.as_deref(), Some("\u{2117} 2020 Example Records"));
+        assert_eq!(super::album_footnotes("{}"), (None, None));
+        let date = super::regex_lite_date();
+        assert_eq!(date("Released 3 March 2019").as_deref(), Some("3 March 2019"));
+        assert_eq!(date("March madness 2019"), None);
+    }
+
     #[test]
     fn owned_playlist_header_and_row_ids() {
         let raw = serde_json::json!({

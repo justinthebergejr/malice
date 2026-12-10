@@ -50,6 +50,11 @@ export class PlayerController {
   private shuffleOn = false;
   /** The queue's order before shuffle reordered it, to put back when shuffle turns off. */
   private unshuffled: Track[] | null = null;
+  /**
+   * Entries the listener queued (Play next / Add to queue). They are copies, so each one is
+   * a distinct entry even when the same song is also in the album or playlist playing.
+   */
+  private readonly queuedEntries = new WeakSet<Track>();
   /** When Previous last restarted a song, so a second press goes back a song. */
   private restartedAt = 0;
   private repeatMode: RepeatMode = 'off';
@@ -316,18 +321,33 @@ export class PlayerController {
   }
 
   /**
-   * Insert tracks without interrupting playback: after the current track (`next`) or at
-   * the end. With nothing loaded, start playing the first inserted track.
+   * Insert tracks without interrupting playback. The listener's queue sits between the
+   * current song and Up Next: `next` puts tracks at its front, `end` behind what is already
+   * queued (still before Up Next). `append` adds to the very end as part of Up Next (radio).
+   * With nothing loaded, start playing the first inserted track.
    */
-  async enqueue(tracks: Track[], position: 'next' | 'end'): Promise<void> {
+  async enqueue(tracks: Track[], position: 'next' | 'end' | 'append'): Promise<void> {
     if (this.disposed || tracks.length === 0) return;
     if (!this.current) {
       await this.playQueue(tracks, 0);
       return;
     }
-    const at = position === 'next' ? this.index + 1 : this.queue.length;
-    this.queue = [...this.queue.slice(0, at), ...tracks, ...this.queue.slice(at)];
+    let added = tracks;
+    let at = this.queue.length;
+    if (position !== 'append') {
+      added = tracks.map((track) => ({ ...track }));
+      for (const entry of added) this.queuedEntries.add(entry);
+      at = this.index + 1 + (position === 'end' ? this.queuedCount() : 0);
+    }
+    this.queue = [...this.queue.slice(0, at), ...added, ...this.queue.slice(at)];
     this.emit();
+  }
+
+  /** The listener-queued songs waiting right after the current one. */
+  private queuedCount(): number {
+    let count = 0;
+    while (this.index + 1 + count < this.queue.length && this.queuedEntries.has(this.queue[this.index + 1 + count])) count += 1;
+    return count;
   }
 
   /** Drop everything after the current track; what has played and the current song stay. */
@@ -405,10 +425,14 @@ export class PlayerController {
   setShuffle(on: boolean): void {
     if (this.shuffleOn === on) return;
     this.shuffleOn = on;
+    // The listener's own queue stays in front, in its order, either way.
+    const head = this.index + 1;
+    const queued = this.queue.slice(head, head + this.queuedCount());
     if (on) {
       this.unshuffled = this.queue.slice();
-      if (this.index >= 0) this.queue = [...this.queue.slice(0, this.index + 1), ...shuffled(this.queue.slice(this.index + 1))];
+      if (this.index >= 0) this.queue = [...this.queue.slice(0, head), ...queued, ...shuffled(this.queue.slice(head + queued.length))];
     } else if (this.unshuffled) {
+      this.queue = [...this.queue.slice(0, head), ...this.queue.slice(head + queued.length)];
       const original = this.unshuffled;
       const rank = (track: Track) => {
         const same = original.indexOf(track);
@@ -420,6 +444,7 @@ export class PlayerController {
       this.queue = this.queue.map((track, position) => ({ track, position, rank: rank(track) }))
         .sort((a, b) => a.rank - b.rank || a.position - b.position).map(({ track }) => track);
       if (current) this.index = Math.max(0, this.queue.indexOf(current));
+      this.queue = [...this.queue.slice(0, this.index + 1), ...queued, ...this.queue.slice(this.index + 1)];
       this.unshuffled = null;
     }
     this.emit();
@@ -867,6 +892,7 @@ export class PlayerController {
       durationSec: this.duration,
       queue: this.queue.slice(),
       index: this.index,
+      queued: this.queuedCount(),
       shuffle: this.shuffleOn,
       repeat: this.repeatMode,
       error: this.error,

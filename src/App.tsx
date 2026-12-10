@@ -332,7 +332,7 @@ export default function App() {
     const known = new Set(player.getSnapshot().queue.map((track) => track.id));
     musicRadio(radioSeed).then((items) => {
       const fresh = items.filter((item) => !known.has(`yt:${item.id}`)).slice(0, 25).map(musicTrack);
-      if (fresh.length) void player.enqueue(fresh, 'end');
+      if (fresh.length) void player.enqueue(fresh, 'append');
     }, () => { radioFor.current = null; });
   }, [native, settings.autoplay, lastInQueue, snapshot.repeat, snapshot.state, radioSeed, player]);
 
