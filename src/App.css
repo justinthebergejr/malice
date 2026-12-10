@@ -2813,21 +2813,28 @@ h1, h2, h3, p { margin: 0; }
   text-shadow: 0 0 0.35em color-mix(in srgb, var(--type-highlight) 45%, transparent), 0 0.04em 0.3em rgb(0 0 0 / 0.35);
 }
 /* A held word: a brighter, glowing copy spreads over it from left to right (--fill 0 → 1),
-   with a soft leading edge. */
+   with a soft leading edge, then fades (--glow). */
 .type-word[data-held] { --fill: 0; --glow: 0; }
 .type-glow {
   position: absolute;
-  /* Room around the letters so the glow isn't cut at the word's box. */
-  inset: -0.45em;
-  padding: 0.45em;
+  /* Plenty of room around the letters so the halo is never cut off at a box edge. */
+  inset: -1.2em;
+  padding: 1.2em;
   color: color-mix(in srgb, var(--type-highlight) 35%, #fff);
-  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.7em color-mix(in srgb, var(--type-highlight) 70%, transparent);
+  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.6em color-mix(in srgb, var(--type-highlight) 60%, transparent);
   opacity: var(--glow);
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--fill) * 120% - 20%), transparent calc(var(--fill) * 120%));
-  mask-image: linear-gradient(90deg, #000 calc(var(--fill) * 120% - 20%), transparent calc(var(--fill) * 120%));
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
+  /* The mask runs across the word itself (inside the padding), with a soft edge. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(1.2em + var(--fill) * (100% - 2.4em) - 0.6em), transparent calc(1.2em + var(--fill) * (100% - 2.4em) + 0.6em));
+  mask-image: linear-gradient(90deg, #000 calc(1.2em + var(--fill) * (100% - 2.4em) - 0.6em), transparent calc(1.2em + var(--fill) * (100% - 2.4em) + 0.6em));
+}
+/* Words in pieces light piece by piece as the hold reaches them. */
+.type-word[data-held] .type-letter,
+.type-word[data-held] .type-beat { transition: color 260ms ease, text-shadow 260ms ease; }
+.type-word[data-held] .type-letter[data-glow],
+.type-word[data-held] .type-beat[data-glow] {
+  color: color-mix(in srgb, var(--type-highlight) 35%, #fff);
+  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.6em color-mix(in srgb, var(--type-highlight) 60%, transparent);
 }
 .type-word.type-echo {
   color: transparent;

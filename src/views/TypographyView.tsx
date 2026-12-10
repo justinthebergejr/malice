@@ -309,14 +309,17 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
       } else el.textContent = text;
       el.style.opacity = '0';
       if (!extra && word.endMs - word.startMs >= HOLD_MS) {
-        // Held words carry a glowing copy of themselves on top, laid out exactly like the
-        // word (same letter or beat pieces), revealed from the left as the word is held.
         el.dataset.held = '';
-        const glow = document.createElement('span');
-        glow.className = 'type-glow';
-        glow.setAttribute('aria-hidden', 'true');
-        glow.innerHTML = el.innerHTML;
-        el.append(glow);
+        // A plain word gets a glowing copy on top, revealed from the left as it is held.
+        // A word in pieces (letters, syllables, "la-da-da") lights piece by piece instead:
+        // its pieces move on their own, so a copy on top wouldn't line up with them.
+        if (!letters.length && !beats.length) {
+          const glow = document.createElement('span');
+          glow.className = 'type-glow';
+          glow.setAttribute('aria-hidden', 'true');
+          glow.textContent = text;
+          el.append(glow);
+        }
       }
       parent.append(el);
       return { word, spot, el, letters, beats, echoes: [], last: '' };
@@ -424,6 +427,11 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
       node.el.dataset.hold = key;
       node.el.style.setProperty('--fill', fill.toFixed(3));
       node.el.style.setProperty('--glow', glow.toFixed(3));
+      const pieces = node.letters.length ? node.letters : node.beats;
+      pieces.forEach((piece, index) => {
+        const lit = glow > 0.5 && fill >= (index + 0.5) / pieces.length;
+        if (lit !== (piece.dataset.glow !== undefined)) piece.toggleAttribute('data-glow', lit);
+      });
     };
 
     /** A word's beats (syllables, or the parts of "na-na-na"): waiting dim, each lifting into full light as it is sung. */
