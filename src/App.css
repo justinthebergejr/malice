@@ -2798,7 +2798,6 @@ h1, h2, h3, p { margin: 0; }
   --type-highlight: var(--accent);
 }
 .type-word {
-  --hold: 0;
   position: absolute;
   left: 0;
   top: 0;
@@ -2807,16 +2806,28 @@ h1, h2, h3, p { margin: 0; }
   white-space: pre;
   transform-style: preserve-3d;
   will-change: transform, opacity, filter;
-  /* A held word glows while it lasts (--hold 0 → 1). */
-  text-shadow:
-    0 0 calc(var(--hold) * 0.5em) color-mix(in srgb, var(--type-highlight) calc(var(--hold) * 60%), transparent),
-    0 0.04em 0.3em rgb(0 0 0 / 0.35);
+  text-shadow: 0 0.04em 0.3em rgb(0 0 0 / 0.35);
 }
 .type-word.is-emphasis {
   color: var(--type-highlight);
-  text-shadow:
-    0 0 calc(0.35em + var(--hold) * 0.3em) color-mix(in srgb, var(--type-highlight) 45%, transparent),
-    0 0.04em 0.3em rgb(0 0 0 / 0.35);
+  text-shadow: 0 0 0.35em color-mix(in srgb, var(--type-highlight) 45%, transparent), 0 0.04em 0.3em rgb(0 0 0 / 0.35);
+}
+/* A held word: a brighter, glowing copy spreads over it from left to right (--fill 0 → 1),
+   with a soft leading edge. */
+.type-word[data-held] { --fill: 0; --glow: 0; }
+.type-glow {
+  position: absolute;
+  /* Room around the letters so the glow isn't cut at the word's box. */
+  inset: -0.45em;
+  padding: 0.45em;
+  color: color-mix(in srgb, var(--type-highlight) 35%, #fff);
+  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.7em color-mix(in srgb, var(--type-highlight) 70%, transparent);
+  opacity: var(--glow);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--fill) * 120% - 20%), transparent calc(var(--fill) * 120%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--fill) * 120% - 20%), transparent calc(var(--fill) * 120%));
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
 }
 .type-word.type-echo {
   color: transparent;

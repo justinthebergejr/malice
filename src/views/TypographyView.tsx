@@ -308,6 +308,16 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
         }
       } else el.textContent = text;
       el.style.opacity = '0';
+      if (!extra && word.endMs - word.startMs >= HOLD_MS) {
+        // Held words carry a glowing copy of themselves on top, laid out exactly like the
+        // word (same letter or beat pieces), revealed from the left as the word is held.
+        el.dataset.held = '';
+        const glow = document.createElement('span');
+        glow.className = 'type-glow';
+        glow.setAttribute('aria-hidden', 'true');
+        glow.innerHTML = el.innerHTML;
+        el.append(glow);
+      }
       parent.append(el);
       return { word, spot, el, letters, beats, echoes: [], last: '' };
     };
@@ -337,7 +347,7 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
             const copy = document.createElement('span');
             copy.className = 'type-word type-echo';
             copy.style.font = node.el.style.font;
-            copy.textContent = node.el.textContent;
+            copy.textContent = node.word.text;
             copy.style.opacity = '0';
             el.insertBefore(copy, node.el);
             node.echoes.push(copy);
@@ -407,12 +417,13 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
       return word.beats && (base === 'letters' || base === 'flipLetters') ? 'rise' : base;
     };
 
-    const hold = (node: WordNode, amount: number) => {
-      const key = amount.toFixed(3);
+    /** A held word's glow: `fill` how far it has spread from the left (0 → 1), `glow` how bright. */
+    const hold = (node: WordNode, fill: number, glow: number) => {
+      const key = `${fill.toFixed(3)}|${glow.toFixed(3)}`;
       if (node.el.dataset.hold === key) return;
       node.el.dataset.hold = key;
-      node.el.style.letterSpacing = amount > 0.001 ? `${(0.045 * amount).toFixed(4)}em` : '';
-      node.el.style.setProperty('--hold', key);
+      node.el.style.setProperty('--fill', fill.toFixed(3));
+      node.el.style.setProperty('--glow', glow.toFixed(3));
     };
 
     /** A word's beats (syllables, or the parts of "na-na-na"): waiting dim, each lifting into full light as it is sung. */
@@ -465,13 +476,14 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
         } else if (!oneAtATime && index < current) {
           shown = { ...shown, opacity: line.layout === 'stack' ? 0.45 : 0.6 };
         }
-        // A held word swells a touch, opens its letters and glows while it lasts, then settles.
-        const holding = reduced || node.word.endMs - node.word.startMs < HOLD_MS ? 0
-          : easeInOutSine(clamp01((ms - node.word.startMs) / (node.word.endMs - node.word.startMs)))
-            * (1 - easeOutCubic(clamp01((ms - node.word.endMs) / 450)));
-        if (holding > 0) shown = { ...shown, scale: shown.scale * (1 + 0.06 * holding) };
         apply(node, shown);
-        hold(node, holding);
+        // A held word glows from left to right across its length while it lasts, then the
+        // glow fades. The word itself doesn't move or stretch.
+        if (node.el.dataset.held !== undefined) {
+          const length = Math.max(1, node.word.endMs - node.word.startMs);
+          const fill = reduced ? 1 : clamp01((ms - node.word.startMs) / length);
+          hold(node, fill, ms < node.word.startMs ? 0 : 1 - easeOutCubic(clamp01((ms - node.word.endMs) / 700)));
+        }
         if (node.letters.length) applyLetters(node, motion, ms);
         if (node.beats.length) applyBeats(node, ms);
         // Echoes ease out behind a big word once it has landed.
@@ -503,7 +515,7 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
         reach * (0.55 + 0.35 * fract(index * 0.618 + node.word.jitter[2])),
         1.2 + fract(index * 0.37) * 1.8,
       ]);
-      const x = width / 2 + node.spot.x + (node.spot.left ? measure(node.el.textContent ?? '', node.spot.size) / 2 : 0) - cam.x;
+      const x = width / 2 + node.spot.x + (node.spot.left ? measure(node.word.text, node.spot.size) / 2 : 0) - cam.x;
       sparks.push({ x, y: height / 2 + node.spot.y - cam.y, born: now, dots });
     };
 
