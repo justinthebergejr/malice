@@ -8,7 +8,7 @@ import { LyricsOffset } from './LyricsOffset';
  * The player's "…" menu: add to playlist, playback speed and this song's lyrics timing. Opens above its
  * button; Escape, the button or a click elsewhere closes it.
  */
-export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist }: {
+export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist, onTypeStyle }: {
   rate: number;
   onRate?: (rate: number) => void;
   trackId: string | null;
@@ -17,6 +17,8 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
   className?: string;
   /** Present when signed in and the song is from YouTube Music. */
   onAddToPlaylist?: () => void;
+  /** Present while the typography edit is showing: opens its colours and font. */
+  onTypeStyle?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -67,6 +69,11 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
           {onAddToPlaylist && (
             <button type="button" className="option-action" onClick={() => { setOpen(false); onAddToPlaylist(); }}>
               <Icon name="playlist-add" /><span>Add to playlist</span>
+            </button>
+          )}
+          {onTypeStyle && (
+            <button type="button" className="option-action" onClick={() => { setOpen(false); onTypeStyle(); }}>
+              <Icon name="palette" /><span>Typography style</span>
             </button>
           )}
           {onRate && (

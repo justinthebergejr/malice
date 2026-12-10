@@ -348,9 +348,9 @@ export function NowPlaying({
       aria-label={liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'} title={liked ? 'Remove from Liked Songs' : 'Like'}
       onClick={() => onLike?.(!liked)}><Icon name={liked ? 'heart-filled' : 'heart'} /></button>
   ) : null;
-  const options = (className?: string) => (
+  const options = (className?: string, onTypeStyle?: () => void) => (
     <PlayerOptions rate={playbackRate} onRate={onPlaybackRate} trackId={current?.id ?? null}
-      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} />
+      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} onTypeStyle={onTypeStyle} />
   );
   // Like and the "…" menu sit together beside the title, as in Apple Music.
   const actions = (likeButton || loaded) ? (
@@ -556,7 +556,7 @@ export function NowPlaying({
       {theater.value && currentTime && createPortal(
         <VideoTheater mode={theater.value} leaving={theater.leaving} url={videoUrl} loading={videoPending}
           lyrics={lyrics} lyricTime={lyricTime ?? currentTime} onLyricSeek={lyricSeek}
-          like={likeButton} options={options('ghost-icon')} rate={playbackRate}
+          like={likeButton} options={(onTypeStyle) => options('ghost-icon', onTypeStyle)} rate={playbackRate}
           albumLink={albumLink} onOpenAlbum={(item) => music.open(item)}
           songKey={track?.id ?? null}
           albumKey={track?.albumId ?? (track?.album ? `${track.album}\u001f${artistOnly(track.artist ?? null) ?? ''}` : null)}
@@ -605,8 +605,8 @@ function VideoTheater({
   lyricTime: () => number;
   onLyricSeek: (seconds: number) => void;
   like: ReactNode;
-  /** The "…" menu: speed and lyrics timing. */
-  options: ReactNode;
+  /** The "…" menu: speed and lyrics timing, plus the typography style while that view shows. */
+  options: (onTypeStyle?: () => void) => ReactNode;
   rate: number;
   albumLink: MusicItem | null;
   onOpenAlbum: (item: MusicItem) => void;
@@ -893,7 +893,7 @@ function VideoTheater({
                 : title}</h2>
               {artist && <p><ArtistNames text={artist} links={artists} /></p>}
             </div>
-            <span className="np-actions">{like}{options}</span>
+            <span className="np-actions">{like}{options(!pictureReady && typeStyle ? () => setStyling(true) : undefined)}</span>
             </div>
             <div className="vt-transport">{transport}</div>
             <div className="vt-right">
@@ -910,10 +910,6 @@ function VideoTheater({
                   <button type="button" className="ghost-icon" aria-pressed={typeStyle}
                     aria-label={typeStyle ? 'Show lyrics' : 'Typography edit'} title={typeStyle ? 'Lyrics' : 'Typography edit'}
                     onClick={() => { chooseImmersive(typeStyle ? 'lyrics' : 'type'); setStyling(false); }}><Icon name="typography" /></button>
-                )}
-                {!pictureReady && typeStyle && (
-                  <button type="button" className="ghost-icon" aria-pressed={styling} aria-label="Typography style" title="Style"
-                    onClick={() => setStyling((open) => !open)}><Icon name="palette" /></button>
                 )}
                 {onVideoMode && (videoUnavailable
                   ? <button type="button" className="ghost-icon" aria-label="No music video" title="No music video" disabled><Icon name="video" /></button>
