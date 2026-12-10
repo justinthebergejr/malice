@@ -4,6 +4,8 @@ import { Icon, type IconName } from './Icon';
 export interface MenuEntry { label: string; icon: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean }
 export type MenuGroup = MenuEntry[];
 export interface MenuRequest { x: number; y: number; label: string; groups: MenuGroup[] }
+/** A song's menu, by section, so each place that shows it can arrange the sections. */
+export interface SongMenu { play: MenuEntry[]; library: MenuEntry[]; navigate: MenuEntry[]; share: MenuEntry[] }
 
 /** One floating menu for right-click and "More" buttons. Keyboard and outside-click close it. */
 export function ContextMenu({ request, onClose }: { request: MenuRequest | null; onClose: () => void }) {

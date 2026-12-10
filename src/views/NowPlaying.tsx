@@ -18,7 +18,7 @@ import { useMusic } from './MusicContext';
 import { LyricsView } from './Lyrics';
 import { SongAbout } from './SongAbout';
 import { useLyrics, type LyricsState } from '../features/lyrics/useLyrics';
-import type { MusicItem } from '../core/music/types';
+import { trackItem, type MusicItem } from '../core/music/types';
 import { MusicVideo } from './MusicVideo';
 import { TypeStylePanel, useTypeStyle } from './TypeStylePanel';
 import { TypographyView } from './TypographyView';
@@ -348,9 +348,11 @@ export function NowPlaying({
       aria-label={liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'} title={liked ? 'Remove from Liked Songs' : 'Like'}
       onClick={() => onLike?.(!liked)}><Icon name={liked ? 'heart-filled' : 'heart'} /></button>
   ) : null;
-  const options = (className?: string, onTypeStyle?: () => void) => (
+  const songItem = current ? trackItem(current) : null;
+  const options = (className?: string, onTypeStyle?: () => void, inTheater = false) => (
     <PlayerOptions rate={playbackRate} onRate={onPlaybackRate} trackId={current?.id ?? null}
-      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} onTypeStyle={onTypeStyle} />
+      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} onTypeStyle={onTypeStyle}
+      song={songItem} onSongInfo={onSheet && !inTheater ? () => { if (sheet !== 'about') openTab('about'); } : undefined} />
   );
   // Like and the "…" menu sit together beside the title, as in Apple Music.
   const actions = (likeButton || loaded) ? (
@@ -556,7 +558,7 @@ export function NowPlaying({
       {theater.value && currentTime && createPortal(
         <VideoTheater mode={theater.value} leaving={theater.leaving} url={videoUrl} loading={videoPending}
           lyrics={lyrics} lyricTime={lyricTime ?? currentTime} onLyricSeek={lyricSeek}
-          like={likeButton} options={(onTypeStyle) => options('ghost-icon', onTypeStyle)} rate={playbackRate}
+          like={likeButton} options={(onTypeStyle) => options('ghost-icon', onTypeStyle, true)} rate={playbackRate}
           albumLink={albumLink} onOpenAlbum={(item) => music.open(item)}
           songKey={track?.id ?? null}
           albumKey={track?.albumId ?? (track?.album ? `${track.album}\u001f${artistOnly(track.artist ?? null) ?? ''}` : null)}

@@ -65,6 +65,16 @@ export interface MusicPage {
 }
 
 /** Browsing is metadata-only. Audio is resolved lazily by the existing player. */
+/** The Music item for a YouTube track (for menus about the song playing); null for local files. */
+export function trackItem(track: Track): MusicItem | null {
+  if (track.source !== 'youtube' || !track.id.startsWith('yt:')) return null;
+  return {
+    id: track.id.slice(3), kind: 'song', title: track.title, artist: track.artist ?? '', album: track.album,
+    durationSec: track.durationSec, artUrl: track.artUrl, artists: track.artists ?? [], albumId: track.albumId ?? null,
+    detail: track.plays ?? null, available: true,
+  };
+}
+
 export function musicTrack(item: MusicItem): Track {
   if (item.kind !== 'song' || !item.available || !/^[\w-]{11}$/u.test(item.id)) {
     throw new Error('Track unavailable');

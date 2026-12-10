@@ -1,29 +1,44 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { MusicItem } from '../core/music/types';
 import { SPEEDS } from '../core/settings/settings';
-import { Icon } from './Icon';
-import { LyricsOffset } from './LyricsOffset';
+import { useLyricsOffset } from '../features/settings/useSettings';
+import type { MenuEntry } from './ContextMenu';
+import { Icon, type IconName } from './Icon';
+import { formatOffset, LyricsOffset } from './LyricsOffset';
+import { useMusic } from './MusicContext';
+
+type Sub = 'speed' | 'timing';
 
 /**
- * The player's "…" menu: add to playlist, playback speed and this song's lyrics timing. Opens above its
- * button; Escape, the button or a click elsewhere closes it.
+ * The player's "…" menu: the song's own actions (playlist, like, queue, artist, album, link)
+ * and the player's settings for it (speed, lyrics timing, typography style), as one list.
+ * Speed and lyrics timing open to the side. Opens above its button; Escape, the button or a
+ * click elsewhere closes it.
  */
-export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist, onTypeStyle }: {
+export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist, onTypeStyle, song, onSongInfo }: {
   rate: number;
   onRate?: (rate: number) => void;
   trackId: string | null;
   /** The song has synced lyrics, so its timing can be nudged. */
   lyricsTiming: boolean;
   className?: string;
-  /** Present when signed in and the song is from YouTube Music. */
+  /** Present when signed in and the song is from YouTube Music (used when there's no `song`). */
   onAddToPlaylist?: () => void;
   /** Present while the typography edit is showing: opens its colours and font. */
   onTypeStyle?: () => void;
+  /** The song playing, when it's from YouTube Music: its menu comes with it. */
+  song?: MusicItem | null;
+  /** Opens the song's details. */
+  onSongInfo?: () => void;
 }) {
+  const music = useMusic();
   const [open, setOpen] = useState(false);
+  const [sub, setSub] = useState<Sub | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
+  const [offset] = useLyricsOffset(lyricsTiming ? trackId : null);
 
   useLayoutEffect(() => {
     if (!open || !button.current || !popover.current) return;
@@ -31,66 +46,113 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
     const box = popover.current.getBoundingClientRect();
     const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - box.width / 2, window.innerWidth - box.width - 8));
     const above = anchor.top - box.height - 8;
-    setPlace({ left, top: above >= 8 ? above : anchor.bottom + 8 });
+    setPlace({ left, top: above >= 8 ? above : Math.min(anchor.bottom + 8, window.innerHeight - box.height - 8) });
+    popover.current.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
   }, [open]);
 
+  // A side menu opens to the right, or to the left when there's no room.
+  useLayoutEffect(() => {
+    const flyout = popover.current?.querySelector<HTMLElement>('.menu-flyout');
+    if (!flyout) return;
+    flyout.removeAttribute('data-flip');
+    if (flyout.getBoundingClientRect().right > window.innerWidth - 8) flyout.setAttribute('data-flip', '');
+  }, [sub]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setSub(null); return; }
     const close = (event: Event) => {
       const target = event.target as Node;
       if (!popover.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
     };
-    const key = (event: KeyboardEvent) => {
+    const key = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       setOpen(false);
       button.current?.focus();
     };
+    const resize = () => setOpen(false);
     document.addEventListener('pointerdown', close, true);
     document.addEventListener('keydown', key, true);
-    window.addEventListener('resize', () => setOpen(false));
+    window.addEventListener('resize', resize);
     return () => {
       document.removeEventListener('pointerdown', close, true);
       document.removeEventListener('keydown', key, true);
+      window.removeEventListener('resize', resize);
     };
   }, [open]);
 
-  const index = Math.max(0, SPEEDS.indexOf(rate as (typeof SPEEDS)[number]));
-  const step = (direction: 1 | -1) => onRate?.(SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, index + direction))]);
+  const choose = (action: () => void) => () => { setOpen(false); action(); };
+
+  // The song's menu, minus Play (it's already playing).
+  const entries = song ? music.songMenu(song) : null;
+  const library = entries?.library ?? (onAddToPlaylist
+    ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: onAddToPlaylist }] : []);
+  const queue = entries?.play.filter((entry) => entry.label !== 'Play') ?? [];
+  const navigate = [
+    ...(entries?.navigate ?? []),
+    ...(onSongInfo ? [{ label: 'Song info', icon: 'info' as const, onSelect: onSongInfo }] : []),
+  ];
+
+  const item = (entry: MenuEntry) => (
+    <button key={entry.label} type="button" role="menuitem" disabled={entry.disabled} data-danger={entry.danger || undefined}
+      onMouseEnter={() => setSub(null)} onClick={choose(entry.onSelect)}>
+      <Icon name={entry.icon} /><span>{entry.label}</span>
+    </button>
+  );
+  const group = (items: ReactNode[], key: string) => (items.length ? <div className="menu-group" role="group" key={key}>{items}</div> : null);
+
+  const subRow = (id: Sub, label: string, icon: IconName, value: string, disabled = false) => (
+    <div className="menu-sub" key={id}>
+      <button type="button" role="menuitem" aria-haspopup="true" aria-expanded={sub === id} disabled={disabled}
+        onMouseEnter={() => setSub(id)} onClick={() => setSub(sub === id ? null : id)}
+        onKeyDown={(event) => { if (event.key === 'ArrowRight') { event.preventDefault(); setSub(id); } }}>
+        <Icon name={icon} /><span>{label}</span><span className="menu-value">{value}</span><Icon name="chevron-right" />
+      </button>
+      {sub === id && (
+        <div className="context-menu menu-flyout" role="group" aria-label={label}
+          onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); setSub(null); } }}>
+          {id === 'speed' ? (
+            // Every speed, the current one checked.
+            <div className="menu-group" role="radiogroup" aria-label="Playback speed">
+              {SPEEDS.map((speed) => (
+                <button key={speed} type="button" role="menuitemradio" aria-checked={speed === rate} className="menu-check"
+                  onClick={() => onRate?.(speed)}>
+                  <span>{speed === 1 ? 'Normal' : `${speed}×`}</span>{speed === rate && <Icon name="check" />}
+                </button>
+              ))}
+            </div>
+          ) : <LyricsOffset trackId={lyricsTiming ? trackId : null} />}
+        </div>
+      )}
+    </div>
+  );
+
+  const settings = [
+    ...(onRate ? [subRow('speed', 'Speed', 'speed', `${rate}×`)] : []),
+    subRow('timing', 'Lyrics timing', 'lyrics', lyricsTiming ? formatOffset(offset) : 'Off', !lyricsTiming),
+    ...(onTypeStyle ? [item({ label: 'Typography style', icon: 'palette', onSelect: onTypeStyle })] : []),
+  ];
+
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const items = [...(popover.current?.querySelectorAll<HTMLButtonElement>(':scope > .menu-group > [role="menuitem"]:not(:disabled), :scope > .menu-group > .menu-sub > [role="menuitem"]:not(:disabled)') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
 
   return (
     <>
       <button ref={button} type="button" className={className ?? 'ghost-icon'} aria-label="More options" title="More options"
-        aria-expanded={open} aria-haspopup="dialog" data-active={rate !== 1 || undefined} onClick={() => setOpen((value) => !value)}>
+        aria-expanded={open} aria-haspopup="menu" data-active={rate !== 1 || undefined} onClick={() => setOpen((value) => !value)}>
         <Icon name="more" />
       </button>
       {open && createPortal(
-        <div ref={popover} className="player-options" role="dialog" aria-label="Playback options" style={place}>
-          {onAddToPlaylist && (
-            <button type="button" className="option-action" onClick={() => { setOpen(false); onAddToPlaylist(); }}>
-              <Icon name="playlist-add" /><span>Add to playlist</span>
-            </button>
-          )}
-          {onTypeStyle && (
-            <button type="button" className="option-action" onClick={() => { setOpen(false); onTypeStyle(); }}>
-              <Icon name="palette" /><span>Typography style</span>
-            </button>
-          )}
-          {onRate && (
-            <div className="option-row">
-              <span>Speed</span>
-              <div className="lyrics-offset" role="group" aria-label="Playback speed">
-                <button type="button" className="ghost-icon" aria-label="Slower" disabled={index === 0} onClick={() => step(-1)}>−</button>
-                <button type="button" className="offset-value" disabled={rate === 1} title="Reset speed"
-                  aria-label={`Speed ${rate}×${rate !== 1 ? ', reset' : ''}`} onClick={() => onRate(1)}>{rate}×</button>
-                <button type="button" className="ghost-icon" aria-label="Faster" disabled={index === SPEEDS.length - 1} onClick={() => step(1)}>+</button>
-              </div>
-            </div>
-          )}
-          <div className="option-row" data-disabled={!lyricsTiming || undefined}>
-            <span>Lyrics timing</span>
-            <LyricsOffset trackId={lyricsTiming ? trackId : null} />
-          </div>
+        <div ref={popover} className="context-menu player-menu" role="menu" aria-label="More options" style={place} onKeyDown={move}>
+          {group([...library.map(item), ...queue.map(item)], 'song')}
+          {group(settings, 'player')}
+          {group(navigate.map(item), 'navigate')}
+          {group((entries?.share ?? []).map(item), 'share')}
         </div>,
         document.querySelector('.product-shell') ?? document.body,
       )}

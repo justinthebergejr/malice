@@ -31,7 +31,7 @@ import { NowPlaying, type PlayerSheet, type VideoView } from './views/NowPlaying
 import { TitleBar } from './views/TitleBar';
 import { SideNav } from './views/SideNav';
 import { AccountButton } from './views/AccountButton';
-import { ContextMenu, type MenuGroup, type MenuRequest } from './views/ContextMenu';
+import { ContextMenu, type MenuGroup, type MenuRequest, type SongMenu } from './views/ContextMenu';
 import { MusicContext, type MusicActions } from './views/MusicContext';
 import { albumItem, artistItem } from './views/media';
 import { Diagnostics } from './views/Diagnostics';
@@ -555,32 +555,32 @@ export default function App() {
     }, () => setNotice('Music unavailable'));
   }, [songIdsOf]);
 
-  const openMenu = useCallback((event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const target = event.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const fromButton = event.type === 'click';
+  /** Copy link and Open in YouTube Music, for anything with a Music address. */
+  const shareEntries = useCallback((item: MusicItem): MenuEntry[] => {
     const link = musicUrl(item);
-    const playable = canPlay && item.available && item.kind !== 'artist';
-    const groups: MenuGroup[] = [];
-    if (item.kind === 'song') {
-      groups.push([
+    return link ? [
+      { label: 'Copy link', icon: 'link', onSelect: () => void copyText(link).then(() => setNotice('Link copied'), () => setNotice('Copy failed')) },
+      { label: 'Open in YouTube Music', icon: 'external', onSelect: () => void openExternal(link).catch(() => setNotice('Could not open link')) },
+    ] : [];
+  }, []);
+
+  const songMenu = useCallback((item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]): SongMenu => {
+    const playable = canPlay && item.available;
+    const liked = knownRating(item.id) === 'like';
+    const artists = (item.artists ?? []).slice(0, 4);
+    return {
+      play: [
         { label: 'Play', icon: 'play', disabled: !playable, onSelect: () => context ? playItems(context, context.indexOf(item)) : playItems([item], 0) },
         { label: 'Play next', icon: 'queue-next', disabled: !playable, onSelect: () => enqueue(item, 'next') },
         { label: 'Add to queue', icon: 'queue', disabled: !playable, onSelect: () => enqueue(item, 'end') },
-      ]);
-      if (connected && item.available) {
-        const liked = knownRating(item.id) === 'like';
-        groups.push([
-          { label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: liked ? 'heart-filled' : 'heart',
-            onSelect: () => toggleLike(item.id, !liked) },
-          { label: 'Add to playlist', icon: 'playlist-add', onSelect: () => openAddToPlaylist(item) },
-          ...(extra ?? []),
-        ]);
-      }
-      const artists = (item.artists ?? []).slice(0, 4);
-      groups.push([
+      ],
+      library: connected && item.available ? [
+        { label: 'Add to playlist', icon: 'playlist-add', onSelect: () => openAddToPlaylist(item) },
+        { label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: liked ? 'heart-filled' : 'heart',
+          onSelect: () => toggleLike(item.id, !liked) },
+        ...(extra ?? []),
+      ] : [],
+      navigate: [
         ...artists.map((artist) => ({
           label: artists.length > 1 ? `Go to ${artist.name}` : 'Go to artist', icon: 'artist' as const,
           onSelect: () => openItem(artistItem(artist)),
@@ -589,7 +589,22 @@ export default function App() {
           label: 'Go to album', icon: 'album' as const,
           onSelect: () => openItem(albumItem(item.albumId!, item.album!, item.artist, item.artUrl)),
         }] : []),
-      ]);
+      ],
+      share: shareEntries(item),
+    };
+  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playItems, shareEntries, toggleLike]);
+
+  const openMenu = useCallback((event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const fromButton = event.type === 'click';
+    const playable = canPlay && item.available && item.kind !== 'artist';
+    const groups: MenuGroup[] = [];
+    if (item.kind === 'song') {
+      const entries = songMenu(item, context, extra);
+      groups.push(entries.play, entries.library, entries.navigate);
     } else if (item.kind === 'artist') {
       groups.push([{ label: 'Go to artist', icon: 'artist', onSelect: () => openItem(item) }]);
     } else {
@@ -605,22 +620,17 @@ export default function App() {
         ...(connected ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
       ]);
     }
-    if (link) {
-      groups.push([
-        { label: 'Copy link', icon: 'link', onSelect: () => void copyText(link).then(() => setNotice('Link copied'), () => setNotice('Copy failed')) },
-        { label: 'Open in YouTube Music', icon: 'external', onSelect: () => void openExternal(link).catch(() => setNotice('Could not open link')) },
-      ]);
-    }
+    groups.push(shareEntries(item));
     setMenu({
       x: fromButton ? rect.right - 4 : event.clientX, y: fromButton ? rect.bottom + 4 : event.clientY,
       label: item.title, groups,
     });
-  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playCollection, playItems, toggleLike]);
+  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
 
   const currentId = song?.id.startsWith('yt:') ? song.id.slice(3) : null;
   const actions: MusicActions = {
     canPlay, currentId, playing: snapshot.state === 'playing',
-    playItems, playCollection, enqueue, open: openItem, menu: openMenu,
+    playItems, playCollection, enqueue, open: openItem, menu: openMenu, songMenu,
     connected, notify: setNotice, libraryChanged, newPlaylist: (songs = []) => setDialog({ kind: 'create', songs }), follows,
   };
 

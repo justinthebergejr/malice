@@ -1,6 +1,6 @@
 import { createContext, useContext, type MouseEvent } from 'react';
 import type { MusicItem } from '../core/music/types';
-import type { MenuEntry } from './ContextMenu';
+import type { MenuEntry, SongMenu } from './ContextMenu';
 
 /** What a view can ask of the app: playback through the one player, navigation, and menus. */
 export interface MusicActions {
@@ -16,6 +16,8 @@ export interface MusicActions {
   open: (item: MusicItem) => void;
   /** `extra` adds entries that belong to the list the item is in. */
   menu: (event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => void;
+  /** A song's menu entries, by section (the player's "…" menu arranges them itself). */
+  songMenu: (item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => SongMenu;
   /** Signed in to YouTube Music. */
   connected: boolean;
   /** Short confirmation at the bottom of the window. */
@@ -32,6 +34,7 @@ const noop = () => undefined;
 export const MusicContext = createContext<MusicActions>({
   canPlay: false, currentId: null, playing: false,
   playItems: noop, playCollection: noop, enqueue: noop, open: noop, menu: noop,
+  songMenu: () => ({ play: [], library: [], navigate: [], share: [] }),
   connected: false, notify: noop, libraryChanged: noop, newPlaylist: noop, follows: () => null,
 });
 
