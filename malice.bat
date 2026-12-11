@@ -23,6 +23,13 @@ if not exist node_modules (
   call npm install || goto :fail
 )
 
+rem Keys and settings from .env, if there is one (KEY=value lines, # for comments): Google
+rem sign-in for the web version; the Spotify app and a Spicy Lyrics key for lyrics. They are
+rem read when Malice runs, never built into it.
+if exist .env (
+  for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do set "%%A=%%B"
+)
+
 if /i "%~1"=="web" goto :web
 
 if /i "%~1"=="dev" (
@@ -38,10 +45,6 @@ start "" "%~dp0src-tauri\target\release\malice.exe"
 exit /b 0
 
 :web
-rem Google sign-in settings from .env, if there is one (KEY=value lines, # for comments).
-if exist .env (
-  for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do set "%%A=%%B"
-)
 if not defined MALICE_GOOGLE_CLIENT_ID if defined GOOGLE_CLIENT_ID set "MALICE_GOOGLE_CLIENT_ID=!GOOGLE_CLIENT_ID!"
 if not defined MALICE_GOOGLE_CLIENT_SECRET if defined GOOGLE_CLIENT_SECRET set "MALICE_GOOGLE_CLIENT_SECRET=!GOOGLE_CLIENT_SECRET!"
 if not defined MALICE_GOOGLE_CLIENT_ID echo No Google client set: the web app runs signed out ^(see docs\web.md^).

@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AccountPhase, AccountProfile } from '../../core/platform/account';
-import { musixmatchTokenSaved, saveMusixmatchToken } from '../../core/platform/accountActions';
+import {
+  musixmatchTokenSaved, saveMusixmatchToken, saveSpicyLyricsKey, spicyLyricsStatus, type SpicyStatus,
+} from '../../core/platform/accountActions';
 import { cacheStats } from '../../core/platform/cache';
 import {
   CACHE_SIZES_MB, CROSSFADES, SPEEDS, UI_SCALES, type LyricsProvider, type ProviderSetting, type Settings,
@@ -28,6 +30,7 @@ const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
 const ACCENTS = ['#ff664d', '#8b5cf6', '#2a9d8f', '#e0a030', '#e0336b'];
 
 const PROVIDER_INFO: Record<LyricsProvider, { sync: 'Word' | 'Line'; hint: string }> = {
+  'Spicy Lyrics': { sync: 'Word', hint: 'Needs your own key (below)' },
   BiniLyrics: { sync: 'Word', hint: 'Word-by-word, best quality' },
   Musixmatch: { sync: 'Word', hint: 'Needs your own token (below)' },
   Unison: { sync: 'Line', hint: 'Line or word timing, when it has the song' },
@@ -174,6 +177,7 @@ function LyricsSection({ settings, onChange, nativeAvailable }: SettingsPageProp
       <Group label="Sources">
         <p className="settings-note">Tried from top to bottom.</p>
         <ProviderList providers={settings.lyricsProviders} onChange={(lyricsProviders) => onChange({ lyricsProviders })} />
+        {isTauri() && <SpicyLyricsKey nativeAvailable={nativeAvailable} />}
         {isTauri() && <MusixmatchToken nativeAvailable={nativeAvailable} />}
       </Group>
       <Group label="Display">
@@ -332,6 +336,56 @@ export function ProviderList({ providers, onChange }: { providers: ProviderSetti
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * Spicy Lyrics needs the listener's own publishable key (its terms don't allow sharing one).
+ * Kept in the OS credential store. Songs are matched through Spotify, which needs the Spotify
+ * app's id and secret in the environment (.env).
+ */
+function SpicyLyricsKey({ nativeAvailable }: { nativeAvailable: boolean }) {
+  const [status, setStatus] = useState<SpicyStatus | null>(null);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    let active = true;
+    void spicyLyricsStatus().then((found) => { if (active) setStatus(found); });
+    return () => { active = false; };
+  }, [nativeAvailable]);
+
+  const store = (key: string | null) => {
+    setBusy(true);
+    setError(null);
+    saveSpicyLyricsKey(key).then((found) => { setStatus(found); setValue(''); }, (failure: unknown) => {
+      setError(failure instanceof Error ? failure.message : 'Could not save the key');
+    }).finally(() => setBusy(false));
+  };
+
+  const note = !status ? 'Kept in your system keychain, never shown again.'
+    : !status.spotify ? 'Also needs SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in .env.'
+      : status.saved ? 'Saved in your system keychain.' : 'Kept in your system keychain, never shown again.';
+  return (
+    <form className="settings-row token-row" onSubmit={(event) => { event.preventDefault(); if (value.trim()) store(value.trim()); }}>
+      <div className="settings-row-text">
+        <label htmlFor="spicy-lyrics-key">Spicy Lyrics key</label>
+        <small>{note}</small>
+        {error && <small className="field-error" role="alert">{error}</small>}
+      </div>
+      {status?.saved ? (
+        <button type="button" className="button-tonal" onClick={() => store(null)} disabled={busy}>Remove</button>
+      ) : (
+        <div className="token-input">
+          <input id="spicy-lyrics-key" type="password" autoComplete="off" spellCheck={false} value={value}
+            placeholder="sl_pk_…" maxLength={200} disabled={!nativeAvailable || busy}
+            onChange={(event) => setValue(event.target.value)} />
+          <button type="submit" className="button-tonal" disabled={!value.trim() || busy}>Save</button>
+        </div>
+      )}
+    </form>
   );
 }
 

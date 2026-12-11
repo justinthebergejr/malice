@@ -2787,6 +2787,7 @@ h1, h2, h3, p { margin: 0; }
   animation: player-in 360ms ease both;
 }
 .type-backdrop, .type-stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.type-credit { position: absolute; top: 18px; left: 22px; z-index: 2; margin: 0; color: rgb(255 255 255 / 0.6); font-size: 12px; pointer-events: none; }
 .type-backdrop { display: block; }
 .type-stage { perspective-origin: 50% 50%; pointer-events: none; }
 .type-world, .type-line { position: absolute; transform-style: preserve-3d; }

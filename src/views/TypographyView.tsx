@@ -758,6 +758,8 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
   return (
     <div ref={root} className="type-view" role="img" aria-label="Typography edit of the lyrics" style={colors}>
       <canvas ref={backdrop} className="type-backdrop" />
+      {/* Some sources ask to be credited wherever their lyrics are shown. */}
+      {found?.source.includes('Spicy Lyrics') && <p className="type-credit">Lyrics from {found.source}</p>}
       <div className="type-stage"><div ref={world} className="type-world" /></div>
     </div>
   );

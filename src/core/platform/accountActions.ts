@@ -86,6 +86,27 @@ export async function savePlaylist(id: string, saved: boolean): Promise<void> {
   return call('playlist_save', { id: playlistId(id), saved });
 }
 
+/** Spicy Lyrics: whether a key is saved, and whether Spotify (for matching songs) is set up. */
+export interface SpicyStatus { saved: boolean; spotify: boolean }
+
+function spicyStatus(raw: unknown): SpicyStatus {
+  const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  return { saved: value.saved === true, spotify: value.spotify === true };
+}
+
+export async function spicyLyricsStatus(): Promise<SpicyStatus> {
+  try { return spicyStatus(await invoke<unknown>('lyrics_spicy_status')); } catch { return { saved: false, spotify: false }; }
+}
+
+/** Save (or with null, remove) the listener's Spicy Lyrics key. It never comes back to the webview. */
+export async function saveSpicyLyricsKey(key: string | null): Promise<SpicyStatus> {
+  try {
+    return spicyStatus(await invoke<unknown>('lyrics_spicy_set', { key }));
+  } catch (error) {
+    throw new Error(typeof error === 'string' && error.length < 100 ? error : 'Could not save the key');
+  }
+}
+
 /** Whether a Musixmatch token is saved. The token never comes back to the webview. */
 export async function musixmatchTokenSaved(): Promise<boolean> {
   try { return (await invoke<unknown>('lyrics_token_status')) === true; } catch { return false; }

@@ -241,6 +241,23 @@ async fn lyrics_token_set(token: Option<String>) -> Result<bool, String> {
 }
 
 /// Whether a Musixmatch token is saved. The token itself never goes to the webview.
+/// The listener's Spicy Lyrics key: saved in the OS credential store, never sent back. With
+/// `None` it is removed. Answers whether a key is set and whether Spotify (for the track
+/// lookup) is configured.
+#[tauri::command]
+async fn lyrics_spicy_set(key: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        lyrics::set_spicy_key(key.as_deref().filter(|k| !k.trim().is_empty()))?;
+        Ok(serde_json::json!({ "saved": lyrics::has_spicy_key(), "spotify": lyrics::spotify_configured() }))
+    }).await.map_err(|_| "Lyrics task failed".to_string())?
+}
+
+#[tauri::command]
+async fn lyrics_spicy_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| serde_json::json!({ "saved": lyrics::has_spicy_key(), "spotify": lyrics::spotify_configured() }))
+        .await.map_err(|_| "Lyrics task failed".to_string())
+}
+
 #[tauri::command]
 async fn lyrics_token_status() -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(lyrics::has_user_token).await.map_err(|_| "Lyrics task failed".to_string())
@@ -739,6 +756,8 @@ pub fn run() {
             lyrics_for,
             lyrics_token_set,
             lyrics_token_status,
+            lyrics_spicy_set,
+            lyrics_spicy_status,
             video_stream,
             account_profile,
             account_status,
