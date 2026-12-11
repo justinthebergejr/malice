@@ -87,15 +87,15 @@ export async function savePlaylist(id: string, saved: boolean): Promise<void> {
 }
 
 /** Spicy Lyrics: whether a key is saved, and whether Spotify (for matching songs) is set up. */
-export interface SpicyStatus { saved: boolean; spotify: boolean }
+export interface SpicyStatus { saved: boolean; spotify: boolean; /** The key is in .env, not saved here. */ fromEnv: boolean }
 
 function spicyStatus(raw: unknown): SpicyStatus {
   const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
-  return { saved: value.saved === true, spotify: value.spotify === true };
+  return { saved: value.saved === true, spotify: value.spotify === true, fromEnv: value.fromEnv === true };
 }
 
 export async function spicyLyricsStatus(): Promise<SpicyStatus> {
-  try { return spicyStatus(await invoke<unknown>('lyrics_spicy_status')); } catch { return { saved: false, spotify: false }; }
+  try { return spicyStatus(await invoke<unknown>('lyrics_spicy_status')); } catch { return { saved: false, spotify: false, fromEnv: false }; }
 }
 
 /** Save (or with null, remove) the listener's Spicy Lyrics key. It never comes back to the webview. */

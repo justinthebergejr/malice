@@ -542,6 +542,12 @@ pub fn set_spicy_key(key: Option<&str>) -> Result<(), String> {
 
 pub fn has_spicy_key() -> bool { spicy_key().is_some() }
 
+/// The key comes from the environment (.env), not one saved in Settings.
+pub fn spicy_key_from_env() -> bool {
+    let stored = keyring::Entry::new(KEYRING_SERVICE, SPICY_KEYRING_USER).ok().and_then(|e| e.get_password().ok());
+    stored.is_none() && env_value(&["MALICE_SPICY_LYRICS_KEY", "SPICY_LYRICS_KEY"]).is_some_and(|k| valid_spicy_key(&k))
+}
+
 /// The Spotify app's id and secret, from the environment.
 fn spotify_app() -> Option<(String, String)> {
     Some((env_value(&["MALICE_SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_ID"])?, env_value(&["MALICE_SPOTIFY_CLIENT_SECRET", "SPOTIFY_CLIENT_SECRET"])?))

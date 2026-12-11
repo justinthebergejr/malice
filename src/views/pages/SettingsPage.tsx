@@ -367,7 +367,8 @@ function SpicyLyricsKey({ nativeAvailable }: { nativeAvailable: boolean }) {
 
   const note = !status ? 'Kept in your system keychain, never shown again.'
     : !status.spotify ? 'Also needs SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in .env.'
-      : status.saved ? 'Saved in your system keychain.' : 'Kept in your system keychain, never shown again.';
+      : status.fromEnv ? 'Using SPICY_LYRICS_KEY from .env.'
+        : status.saved ? 'Saved in your system keychain.' : 'Kept in your system keychain, never shown again.';
   return (
     <form className="settings-row token-row" onSubmit={(event) => { event.preventDefault(); if (value.trim()) store(value.trim()); }}>
       <div className="settings-row-text">
@@ -375,7 +376,7 @@ function SpicyLyricsKey({ nativeAvailable }: { nativeAvailable: boolean }) {
         <small>{note}</small>
         {error && <small className="field-error" role="alert">{error}</small>}
       </div>
-      {status?.saved ? (
+      {status?.fromEnv ? null : status?.saved ? (
         <button type="button" className="button-tonal" onClick={() => store(null)} disabled={busy}>Remove</button>
       ) : (
         <div className="token-input">
