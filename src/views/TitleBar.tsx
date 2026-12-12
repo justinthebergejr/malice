@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { SearchFilter } from '../features/navigation/useNavigation';
-import { closeWindow, customWindowControls, minimizeWindow, toggleMaximizeWindow } from '../core/platform/window';
+import { closeWindow, customWindowControls, minimizeWindow } from '../core/platform/window';
+import { MaximizeButton } from './MaximizeButton';
 import { Icon } from './Icon';
 import { SelectMenu } from './media';
 
@@ -52,7 +53,7 @@ export function TitleBar({ canBack, canForward, onBack, onForward, query, onQuer
         {customWindowControls() && (
           <div className="window-controls">
             <button type="button" aria-label="Minimize" onClick={() => void minimizeWindow()}><Icon name="minimize" /></button>
-            <button type="button" aria-label="Maximize" onClick={() => void toggleMaximizeWindow()}><Icon name="maximize" /></button>
+            <MaximizeButton />
             <button type="button" className="window-close" aria-label="Close" onClick={() => void closeWindow()}><Icon name="close" /></button>
           </div>
         )}

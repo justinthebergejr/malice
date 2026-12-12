@@ -13,6 +13,7 @@ mod media_server;
 mod sidecar;
 mod music;
 mod music_actions;
+mod snap_layouts;
 mod lyrics;
 mod keylock;
 mod integrations;
@@ -86,6 +87,12 @@ async fn artwork_read(url: String) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         artwork::read_image(&url).map(tauri::ipc::Response::new)
     }).await.map_err(|_| "Artwork task failed".to_string())?
+}
+
+/// Windows 11: the Snap Layouts flyout, for the title bar's own maximize button.
+#[tauri::command]
+fn window_snap_layouts(window: tauri::WebviewWindow) -> Result<(), String> {
+    snap_layouts::show(&window)
 }
 
 #[tauri::command]
@@ -727,6 +734,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_snap_layouts,
             music_search,
             music_collection,
             music_library,
