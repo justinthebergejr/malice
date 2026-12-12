@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { setFullscreenWindow, setUiScale } from './core/platform/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -34,6 +34,7 @@ import { AccountButton } from './views/AccountButton';
 import { ContextMenu, type MenuGroup, type MenuRequest, type SongMenu } from './views/ContextMenu';
 import { MusicContext, type MusicActions } from './views/MusicContext';
 import { albumItem, artistItem } from './views/media';
+import { forLightTheme } from './core/theme/tokens';
 import { Diagnostics } from './views/Diagnostics';
 import { ChecklistPanel, EqPanel, LogPanel, SourcePanel, VisualizerPanel } from './views/SmokePanels';
 import { HomePage } from './views/pages/HomePage';
@@ -112,7 +113,19 @@ export default function App() {
   const song = swap && snapshot.track?.id === swap.videoTrackId ? swap.original : snapshot.track;
   const musicVideo = useMusicVideo(song, videoMode && native);
   // Only the explicit Cover Art Inspired scheme follows the cover; the others stay fixed.
-  const palette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
+  // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
+  const [systemLight, setSystemLight] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia('(prefers-color-scheme: light)');
+    const change = () => setSystemLight(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
+  const sampledPalette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
+  // Palettes are tuned for dark panels; light mode darkens the accent so it still reads.
+  const palette = useMemo(() => (lightTheme ? forLightTheme(sampledPalette) : sampledPalette), [lightTheme, sampledPalette]);
   const rating = useRating(song?.source === 'youtube' ? song.id : null, connected);
   // The Info tab shows the lead artist; read it while the song plays so opening it is instant.
   const leadArtist = song?.artists?.[0]?.id ?? null;
@@ -144,16 +157,6 @@ export default function App() {
     engine.setEqEnabled(settings.eqOn);
   }, [engine, settings.eqGains, settings.eqOn]);
   useEffect(() => { player.setTransitions(settings.crossfadeSec, settings.gapless); }, [player, settings.crossfadeSec, settings.gapless]);
-  // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
-  const [systemLight, setSystemLight] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const query = matchMedia('(prefers-color-scheme: light)');
-    const change = () => setSystemLight(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
   useEffect(() => {
     document.documentElement.dataset.theme = lightTheme ? 'light' : 'dark';
   }, [lightTheme]);

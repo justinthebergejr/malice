@@ -74,3 +74,20 @@ export function customPalette(hex: string): ArtworkPalette {
   const onAccent = contrast(accent, DARK_TEXT) >= contrast(accent, LIGHT_TEXT) ? DARK_TEXT : LIGHT_TEXT;
   return { accent, onAccent, accentSoft: mix(SURFACE, accent, 0.28) };
 }
+
+const LIGHT_SURFACE = '#f7f6f9';
+
+/**
+ * The same palette for the light theme. Palettes are tuned to stand out on dark panels
+ * (pale colors are lifted further); on light panels that runs the wrong way, so the accent
+ * is darkened until it reads on white, keeping its hue. A near-white accent (nothing
+ * sampled yet) becomes near-black ink.
+ */
+export function forLightTheme(palette: ArtworkPalette): ArtworkPalette {
+  let accent = /^#[0-9a-f]{6}$/iu.test(palette.accent) ? palette.accent.toLowerCase() : CORAL_PALETTE.accent;
+  if (luminance(accent) > 0.82) accent = '#2b2830';
+  for (let step = 0; step < 14 && contrast(accent, LIGHT_SURFACE) < 3; step += 1) accent = mix(accent, '#000000', 0.12);
+  const onAccent = contrast(accent, DARK_TEXT) >= contrast(accent, LIGHT_TEXT) ? DARK_TEXT : LIGHT_TEXT;
+  const scrubber = palette.scrubber && /^#[0-9a-f]{6}$/iu.test(palette.scrubber) ? accent : undefined;
+  return { ...palette, accent, onAccent, accentSoft: mix(LIGHT_SURFACE, accent, 0.18), ...(scrubber ? { scrubber } : {}) };
+}
