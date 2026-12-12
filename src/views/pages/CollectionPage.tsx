@@ -8,6 +8,7 @@ import type { MenuEntry } from '../ContextMenu';
 import { Icon } from '../Icon';
 import { ArtistNames, Artwork, LikedArt, PrimaryActions, Status, TrackList, countLabel, totalDuration } from '../media';
 import { useMusic } from '../MusicContext';
+import { artFor, useCustomCovers } from '../../features/library/useCustomCovers';
 import { ConfirmDialog, PlaylistForm } from '../PlaylistDialogs';
 import { firstPlayable } from './LibraryPage';
 
@@ -21,6 +22,7 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
   inLibrary?: boolean | null;
 }) {
   const music = useMusic();
+  const covers = useCustomCovers();
   const kind = item.kind === 'album' ? 'album' : 'playlist';
   const { data: page, busy, error, retry, setData } = useLoad<MusicPage>(`${kind}:${item.id}:${music.connected}`, () => browseMusic(item.id, kind));
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -91,7 +93,7 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
   return (
     <div className="page">
       <header className="collection-header" onContextMenu={(event) => music.menu(event, item)}>
-        {liked ? <LikedArt /> : <Artwork url={item.artUrl} large />}
+        {liked ? <LikedArt /> : <Artwork url={artFor(item, covers)} large />}
         <div className="collection-meta">
           <span className="eyebrow">{liked ? 'Playlist' : kind === 'album' ? header?.category ?? 'Album' : 'Playlist'}
             {owned && header?.privacy && <span className="privacy-badge">{PRIVACY_LABEL[header.privacy]}</span>}</span>

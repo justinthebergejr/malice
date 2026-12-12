@@ -4,6 +4,7 @@ import type { Route } from '../features/navigation/useNavigation';
 import { Icon, LogoWordmark, type IconName } from './Icon';
 import { Artwork, LikedArt } from './media';
 import { pinKey, usePins } from '../features/library/pins';
+import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
 
 type NavTarget = 'home' | 'library' | 'settings';
 
@@ -28,6 +29,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
 }) {
   const active = activeNav(route);
   const pins = usePins();
+  const covers = useCustomCovers();
   const item = (target: NavTarget, icon: IconName, label: string) => (
     <a className="nav-item" href={`#${target}`} aria-current={active === target ? 'page' : undefined}
       title={expanded ? undefined : label}
@@ -73,7 +75,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
                   aria-current={openPlaylist === playlist.id ? 'page' : undefined}
                   onClick={(event) => { event.preventDefault(); onOpenPlaylist(playlist); }}
                   onContextMenu={(event) => onPlaylistMenu?.(event, playlist)}>
-                  {playlist.id === 'LM' ? <LikedArt /> : <Artwork url={playlist.artUrl} />}
+                  {playlist.id === 'LM' ? <LikedArt /> : <Artwork url={artFor(playlist, covers)} />}
                   <span className="nav-label">{playlist.title}</span>
                   {pins.includes(pinKey(playlist.id)) && <span className="nav-pin" title="Pinned"><Icon name="pin" /></span>}
                 </a>

@@ -22,6 +22,7 @@ import { INITIAL_CHECKS, type Check, type CheckState } from './features/smoke/ch
 import { useYouTubeAccount } from './features/account/useYouTubeAccount';
 import { LIKED_SONGS, useAccountLibrary } from './features/library/useAccountLibrary';
 import { MAX_PINS, isPinned, pinKey, togglePin, usePins, withPinsFirst } from './features/library/pins';
+import { clearCustomCover, coverFromFile, customCover, pickImage, setCustomCover } from './core/library/customCovers';
 import { useNavigation, type SearchFilter } from './features/navigation/useNavigation';
 import { prefetchArtist } from './features/music/useArtist';
 import { recordPlay } from './features/music/recent';
@@ -599,6 +600,16 @@ export default function App() {
     };
   }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playItems, shareEntries, toggleLike]);
 
+  const chooseCover = useCallback(async (id: string) => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      if (!setCustomCover(id, await coverFromFile(file))) setNotice('Not enough room to save that cover');
+    } catch (error) {
+      setNotice(error instanceof Error && error.message.length < 80 ? error.message : 'Could not read that image');
+    }
+  }, []);
+
   const openMenu = useCallback((event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => {
     event.preventDefault();
     event.stopPropagation();
@@ -630,7 +641,13 @@ export default function App() {
         ...(pinnable ? [{
           label: pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const,
           onSelect: () => { if (togglePin(item.id) === 'full') setNotice(`Up to ${MAX_PINS} pinned playlists`); },
-        }] : []),
+        }, {
+          // Kept in Malice on this device; YouTube Music keeps its own cover.
+          label: customCover(item.id) ? 'Change cover' : 'Custom cover', icon: 'palette' as const,
+          onSelect: () => { void chooseCover(item.id); },
+        }, ...(customCover(item.id) ? [{
+          label: 'Remove custom cover', icon: 'close' as const, onSelect: () => clearCustomCover(item.id),
+        }] : [])] : []),
       ]);
     }
     groups.push(shareEntries(item));
@@ -638,7 +655,7 @@ export default function App() {
       x: fromButton ? rect.right - 4 : event.clientX, y: fromButton ? rect.bottom + 4 : event.clientY,
       label: item.title, groups,
     });
-  }, [canPlay, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
+  }, [canPlay, chooseCover, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
 
   const currentId = song?.id.startsWith('yt:') ? song.id.slice(3) : null;
   const actions: MusicActions = {

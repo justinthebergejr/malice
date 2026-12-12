@@ -10,6 +10,7 @@ import { Icon, PlayingBars, type IconName } from './Icon';
 import { useMusic } from './MusicContext';
 import { browseMusic } from '../core/platform/music';
 import { useCover } from '../features/library/useCover';
+import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
 
 /** Remote cover with a quiet fallback. Never substitutes invented art. */
 export function Artwork({ url, round, large, icon = 'album', className, fallback }: {
@@ -87,6 +88,7 @@ export function MediaCard({ item, subtitle, art, round }: {
   item: MusicItem; subtitle: ReactNode; art?: ReactNode; round?: boolean;
 }) {
   const music = useMusic();
+  const covers = useCustomCovers();
   const playable = item.kind === 'album' || item.kind === 'playlist';
   return (
     <div className={`media-card${round ? ' media-card-round' : ''}`} role="listitem"
@@ -94,7 +96,7 @@ export function MediaCard({ item, subtitle, art, round }: {
       <div className="media-card-art">
         <button type="button" className="media-card-open" onClick={() => music.open(item)}
           aria-label={`Open ${item.title}`}>
-          {art ?? <Artwork url={item.artUrl} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
+          {art ?? <Artwork url={artFor(item, covers)} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
             fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />}
         </button>
         {playable && <button type="button" className="card-play" aria-label={`Play ${item.title}`}
@@ -186,6 +188,7 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
   extraMenu?: (item: MusicItem, index: number) => MenuEntry[];
 }) {
   const music = useMusic();
+  const covers = useCustomCovers();
   useRatingsVersion();
   // Only show columns some row has data for: some playlists carry no album names and
   // plain channel uploads no durations or play counts. A placeholder shows the usual set.
@@ -234,7 +237,7 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
                 aria-label={`${item.kind === 'song' ? 'Play' : 'Open'} ${item.title}`}><Icon name="play" /></button>
             </span>
             <span className="col-title" role="cell">
-              <Artwork url={item.artUrl} round={item.kind === 'artist'} />
+              <Artwork url={artFor(item, covers)} round={item.kind === 'artist'} />
               <span className="title-stack">
                 <span className="row-title" title={item.title}>{item.title}</span>
                 <span className="row-subtitle">{item.available
