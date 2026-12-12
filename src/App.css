@@ -2942,3 +2942,8 @@ h1, h2, h3, p { margin: 0; }
 .context-menu.menu-flyout .menu-check { min-width: 120px; justify-content: space-between; padding: 7px 10px; font-variant-numeric: tabular-nums; }
 .context-menu.menu-flyout .menu-check[aria-checked='true'] { color: var(--accent); }
 .context-menu.menu-flyout .menu-check .icon { color: var(--accent); }
+
+/* Pinned playlists in the sidebar: a small pin after the name (expanded sidebar only). */
+.nav-pin { display: none; margin-left: auto; color: var(--muted); }
+.nav-pin .icon { width: 14px; height: 14px; }
+.side-nav[data-expanded] .nav-pin { display: inline-flex; }

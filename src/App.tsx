@@ -21,6 +21,7 @@ import { useToolchainStatus } from './features/smoke/useToolchainStatus';
 import { INITIAL_CHECKS, type Check, type CheckState } from './features/smoke/checks';
 import { useYouTubeAccount } from './features/account/useYouTubeAccount';
 import { LIKED_SONGS, useAccountLibrary } from './features/library/useAccountLibrary';
+import { MAX_PINS, isPinned, pinKey, togglePin, usePins, withPinsFirst } from './features/library/pins';
 import { useNavigation, type SearchFilter } from './features/navigation/useNavigation';
 import { prefetchArtist } from './features/music/useArtist';
 import { recordPlay } from './features/music/recent';
@@ -106,6 +107,7 @@ export default function App() {
   const account = useYouTubeAccount(native);
   const connected = account.phase === 'connected';
   const library = useAccountLibrary(connected);
+  const pins = usePins();
   const home = useHome(native, connected);
   // In video mode the song plays from its music video's own audio, so picture and sound
   // come from the same recording (videos often have different edits than album tracks).
@@ -618,9 +620,17 @@ export default function App() {
           : { label: 'Play next', icon: 'queue-next', disabled: !playable, onSelect: () => enqueue(item, 'next') },
         { label: 'Add to queue', icon: 'queue', disabled: !playable, onSelect: () => enqueue(item, 'end') },
       ]);
+      // Pin to the top of the playlist list: playlists in the account's library, Liked Songs aside.
+      const pinnable = connected && item.kind === 'playlist' && pinKey(item.id) !== 'LM'
+        && library.sections.playlists.items.some((entry) => pinKey(entry.id) === pinKey(item.id));
+      const pinned = pinnable && isPinned(item.id);
       groups.push([
         { label: item.kind === 'album' ? 'Go to album' : 'Open playlist', icon: item.kind === 'album' ? 'album' : 'list', onSelect: () => openItem(item) },
         ...(connected ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
+        ...(pinnable ? [{
+          label: pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const,
+          onSelect: () => { if (togglePin(item.id) === 'full') setNotice(`Up to ${MAX_PINS} pinned playlists`); },
+        }] : []),
       ]);
     }
     groups.push(shareEntries(item));
@@ -628,7 +638,7 @@ export default function App() {
       x: fromButton ? rect.right - 4 : event.clientX, y: fromButton ? rect.bottom + 4 : event.clientY,
       label: item.title, groups,
     });
-  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
+  }, [canPlay, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
 
   const currentId = song?.id.startsWith('yt:') ? song.id.slice(3) : null;
   const actions: MusicActions = {
@@ -707,7 +717,7 @@ export default function App() {
   })();
 
   // Liked Songs leads the sidebar playlists; the account list may also include it.
-  const playlists = connected ? [LIKED_SONGS, ...library.sections.playlists.items.filter((item) => item.id !== 'LM')] : [];
+  const playlists = connected ? [LIKED_SONGS, ...withPinsFirst(library.sections.playlists.items.filter((item) => item.id !== 'LM'), pins)] : [];
 
   if (!settings.setupDone) {
     return (
@@ -789,6 +799,7 @@ export default function App() {
             onNewPlaylist={connected ? () => setDialog({ kind: 'create', songs: [] }) : undefined}
             onToggle={() => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
             onOpenPlaylist={(item) => go({ name: 'collection', item })}
+            onPlaylistMenu={(event, item) => { if (item.id !== 'LM') openMenu(event, item); }}
             onNavigate={(target) => go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target })} />
         }
         titleBar={

@@ -1,7 +1,9 @@
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { MusicItem } from '../core/music/types';
 import type { Route } from '../features/navigation/useNavigation';
 import { Icon, LogoWordmark, type IconName } from './Icon';
 import { Artwork, LikedArt } from './media';
+import { pinKey, usePins } from '../features/library/pins';
 
 type NavTarget = 'home' | 'library' | 'settings';
 
@@ -15,14 +17,17 @@ export function activeNav(route: Route): NavTarget | null {
  * Left navigation. Collapsed it is a rail of icons and playlist covers; expanded it adds
  * labels. Labels stay mounted and fade, so nothing pops while the column animates.
  */
-export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOpenPlaylist, connected, compact = false, onNewPlaylist }: {
+export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOpenPlaylist, onPlaylistMenu, connected, compact = false, onNewPlaylist }: {
   expanded: boolean; onToggle: () => void; route: Route; onNavigate: (target: NavTarget) => void;
   playlists: MusicItem[]; onOpenPlaylist: (item: MusicItem) => void; connected: boolean;
+  /** Right-click (or long press) on a playlist: its menu, with Pin to top. */
+  onPlaylistMenu?: (event: ReactMouseEvent, item: MusicItem) => void;
   /** Bottom tab bar instead of a rail. */
   compact?: boolean;
   onNewPlaylist?: () => void;
 }) {
   const active = activeNav(route);
+  const pins = usePins();
   const item = (target: NavTarget, icon: IconName, label: string) => (
     <a className="nav-item" href={`#${target}`} aria-current={active === target ? 'page' : undefined}
       title={expanded ? undefined : label}
@@ -66,9 +71,11 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
               <li key={playlist.id}>
                 <a href={`#playlist-${playlist.id}`} className="nav-playlist" title={expanded ? undefined : playlist.title}
                   aria-current={openPlaylist === playlist.id ? 'page' : undefined}
-                  onClick={(event) => { event.preventDefault(); onOpenPlaylist(playlist); }}>
+                  onClick={(event) => { event.preventDefault(); onOpenPlaylist(playlist); }}
+                  onContextMenu={(event) => onPlaylistMenu?.(event, playlist)}>
                   {playlist.id === 'LM' ? <LikedArt /> : <Artwork url={playlist.artUrl} />}
                   <span className="nav-label">{playlist.title}</span>
+                  {pins.includes(pinKey(playlist.id)) && <span className="nav-pin" title="Pinned"><Icon name="pin" /></span>}
                 </a>
               </li>
             ))}
