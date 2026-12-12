@@ -2,7 +2,7 @@
 //!
 //! Every call is signed in (`Auth` never leaves Rust), goes to a fixed music.youtube.com
 //! endpoint, and returns only what the UI needs. Inputs are checked here as well as in TS.
-use crate::music::{find_key, post, signed_out, Auth, REQUEST};
+use crate::music::{find_key, post, signed_out, slot, Auth, WRITES};
 
 const LIKE: &str = "https://music.youtube.com/youtubei/v1/like/like?prettyPrint=false";
 const DISLIKE: &str = "https://music.youtube.com/youtubei/v1/like/dislike?prettyPrint=false";
@@ -77,7 +77,8 @@ fn clean_description(text: &str) -> Result<String, String> {
 /// command layer can refresh the cookies once and retry.
 fn send(endpoint: &str, body: serde_json::Value, auth: Auth<'_>) -> Result<serde_json::Value, String> {
     let serde_json::Value::Object(body) = body else { return Err("Music unavailable".into()) };
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _order = WRITES.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let raw = post(endpoint, body, None, Some(auth))?;
     let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
     if signed_out(&json) { return Err("Sign-in expired".into()); }

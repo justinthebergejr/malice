@@ -2,7 +2,7 @@
 //! Upstream supplies query builders/parsers, not our transport. Requests are anonymous
 //! unless the caller passes the signed-in session (`Auth`), which never leaves Rust.
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ytmapi_rs::auth::noauth::NoAuthToken;
@@ -33,9 +33,45 @@ pub(crate) enum LibraryKind { Playlists, Artists, Albums }
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_ITEMS: usize = 200;
-/// One Music request at a time. Callers wait their turn (each request is bounded by a
-/// 12s timeout) instead of failing: the profile and library reads start together.
-pub(crate) static REQUEST: Mutex<()> = Mutex::new(());
+/// How many Music reads may run at once. Search's All view asks four questions (songs,
+/// artists, albums, playlists) and a page can load beside it; one at a time made each wait
+/// for the others. Past this, callers wait their turn (each request is bounded by a 12s
+/// timeout) instead of failing.
+const PARALLEL: usize = 4;
+static SLOTS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+/// Library changes (likes, playlist edits) still go one at a time, in the order made.
+pub(crate) static WRITES: Mutex<()> = Mutex::new(());
+
+/// A turn to talk to YouTube Music; given back when dropped.
+pub(crate) struct Slot;
+pub(crate) fn slot() -> Result<Slot, String> {
+    let (count, freed) = &SLOTS;
+    let mut taken = count.lock().map_err(|_| "Music unavailable")?;
+    while *taken >= PARALLEL {
+        taken = freed.wait(taken).map_err(|_| "Music unavailable")?;
+    }
+    *taken += 1;
+    Ok(Slot)
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let (count, freed) = &SLOTS;
+        let mut taken = count.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *taken = taken.saturating_sub(1);
+        freed.notify_one();
+    }
+}
+
+/// One HTTP client for every Music read, so its connections to YouTube stay open between
+/// requests: a new client per request paid for a fresh TLS handshake every time.
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(12))
+        .redirects(0)
+        .max_idle_connections_per_host(PARALLEL)
+        .build())
+}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -174,7 +210,7 @@ pub(crate) struct PlaylistHeader {
 pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) -> Result<Page, String> {
     let query = validate_search(query)?;
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         SearchKind::Songs => {
             let q = SearchQuery::new_filtered(query, SongsFilter);
@@ -217,7 +253,7 @@ pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) 
 pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&str>, auth: Option<Auth<'_>>) -> Result<Page, String> {
     validate_collection(id, kind)?;
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         CollectionKind::Album => {
             if continuation.is_some() { return Err("Album continuation unsupported".into()); }
@@ -265,7 +301,7 @@ pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&s
 /// "Library unavailable" error.
 pub(crate) fn library(kind: LibraryKind, continuation: Option<&str>, auth: Auth<'_>) -> Result<Page, String> {
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         LibraryKind::Playlists => {
             let json = library_browse("FEmusic_liked_playlists", None, continuation, auth)?;
@@ -317,7 +353,7 @@ pub(crate) fn artist(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String>
         || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music artist".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut page = artist_page(id, auth)?;
 
     // Song lengths (and covers) come from the full song list: the artist's songs
@@ -365,8 +401,7 @@ fn channel_about(id: &str) -> Option<About> {
 /// Anonymous youtube.com browse: one fixed endpoint, same bounds as Music reads.
 fn web_browse(mut body: serde_json::Value) -> Result<serde_json::Value, String> {
     body["context"] = serde_json::json!({"client": {"clientName": "WEB", "clientVersion": "2.20261201.00.00", "hl": "en", "gl": "US"}});
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).redirects(0).build();
-    let response = agent.post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
+    let response = agent().post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
         .set("Content-Type", "application/json").set("Origin", "https://www.youtube.com")
         .send_string(&body.to_string())
         .map_err(|error| match error {
@@ -600,7 +635,7 @@ pub(crate) fn radio(video_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>,
     if video_id.len() != 11 || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music item".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("videoId".into(), video_id.into());
     body.insert("playlistId".into(), format!("RDAMVM{video_id}").into());
@@ -649,7 +684,7 @@ pub(crate) fn music_video(video_id: &str, title: &str, artist: &str, auth: Optio
     if video_id.len() != 11 || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music item".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("videoId".into(), video_id.into());
     body.insert("isAudioOnly".into(), true.into());
@@ -749,7 +784,7 @@ pub(crate) fn home(params: Option<&str>, continuation: Option<&str>, auth: Optio
             return Err("Invalid Music continuation".into());
         }
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("browseId".into(), "FEmusic_home".into());
     if let Some(params) = params { body.insert("params".into(), params.into()); }
@@ -862,7 +897,7 @@ pub(crate) struct Profile {
 
 /// The signed-in account's display name and avatar, from the web client's account menu.
 pub(crate) fn profile(auth: Auth<'_>) -> Result<Profile, String> {
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let raw = post("https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false",
         serde_json::Map::new(), None, Some(auth))?;
     let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
@@ -1115,8 +1150,7 @@ pub(crate) fn post(endpoint: &str, mut body: serde_json::Map<String, serde_json:
     body.insert("context".into(), serde_json::json!({"client": {
         "clientName": "WEB_REMIX", "clientVersion": "1.20261125.01.00", "hl": "en", "gl": "US"
     }}));
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).redirects(0).build();
-    let mut request = agent.post(endpoint).set("Content-Type", "application/json")
+    let mut request = agent().post(endpoint).set("Content-Type", "application/json")
         .set("Origin", ORIGIN);
     if let Some(auth) = auth {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
@@ -1625,6 +1659,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn music_reads_run_side_by_side_up_to_the_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let threads: Vec<_> = (0..PARALLEL * 2).map(|_| {
+            let (now, most) = (now.clone(), most.clone());
+            std::thread::spawn(move || {
+                let _slot = slot().unwrap();
+                let running = now.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(running, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(40));
+                now.fetch_sub(1, Ordering::SeqCst);
+            })
+        }).collect();
+        for thread in threads { thread.join().unwrap(); }
+        let most = most.load(Ordering::SeqCst);
+        assert!(most > 1, "reads still ran one at a time");
+        assert!(most <= PARALLEL, "{most} reads ran at once");
+    }
     static LIVE_TEST: Mutex<()> = Mutex::new(());
     #[test]
     fn avatars_stay_on_allowlisted_hosts() {
