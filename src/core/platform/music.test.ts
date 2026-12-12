@@ -61,7 +61,7 @@ it('keeps known native statuses but never surfaces arbitrary rejection text', as
   await expect(searchMusic('Track', 'songs')).rejects.toThrow('Music unavailable');
 });
 
-it('runs native Music requests one at a time', async () => {
+it('sends native Music requests side by side, without waiting for each other', async () => {
   const order: string[] = [];
   let release!: () => void;
   mocks.invoke.mockImplementationOnce(() => new Promise((resolve) => {
@@ -72,10 +72,9 @@ it('runs native Music requests one at a time', async () => {
   const first = searchMusic('a', 'songs');
   const second = searchMusic('b', 'songs');
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(order).toEqual(['first start']);
+  expect(order).toEqual(['first start', 'second start']);
   release();
   await Promise.all([first, second]);
-  expect(order).toEqual(['first start', 'first end', 'second start']);
 });
 
 it('validates artist pages and their items', async () => {

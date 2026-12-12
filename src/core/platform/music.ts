@@ -65,19 +65,13 @@ export async function homeMusic(params: string | null = null, continuation: stri
 }
 
 /**
- * Native Music commands reject overlapping requests ("Music request busy"). Views load
- * several pages at once, so run them one at a time here instead.
+ * Requests go to the native side together: it runs a few at once and queues the rest
+ * (see `music.rs`). They used to be lined up here as well, which made Search's four
+ * questions, and anything behind a loading page, wait for each other.
  */
-let tail: Promise<unknown> = Promise.resolve();
-function serial<T>(work: () => Promise<T>): Promise<T> {
-  const run = tail.then(work, work);
-  tail = run.catch(() => undefined);
-  return run;
-}
-
 async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try {
-    return await serial(work);
+    return await work();
   } catch (error) {
     const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
     throw new Error(SAFE_ERRORS.has(message) ? message : 'Music unavailable');
