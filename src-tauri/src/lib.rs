@@ -207,6 +207,14 @@ async fn music_radio(state: State<'_, account::AccountState>, video_id: String) 
         .await.map_err(|_| "Music task failed".to_string())?
 }
 
+/// A mix (RD…) as a queue: artist mixes and radios can't be browsed as pages.
+#[tauri::command]
+async fn music_watch_playlist(state: State<'_, account::AccountState>, playlist_id: String) -> Result<Vec<music::Item>, String> {
+    let session = state.session();
+    tauri::async_runtime::spawn_blocking(move || music::watch_playlist(&playlist_id, session.as_ref().map(|s| s.auth())))
+        .await.map_err(|_| "Music task failed".to_string())?
+}
+
 /// A song's square album cover, for lists that only carry its video thumbnail, or null.
 #[tauri::command]
 async fn music_cover(video_id: String) -> Result<Option<String>, String> {
@@ -742,6 +750,7 @@ pub fn run() {
             music_home,
             music_video_for,
             music_radio,
+            music_watch_playlist,
             music_cover,
             artist_logo,
             discord_presence,

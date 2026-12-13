@@ -181,6 +181,13 @@ function parseLinks(raw: unknown): ArtistLink[] {
     .map(({ name, id }) => ({ name, id }));
 }
 
+/** A mix (RD…) as a queue, for mixes YouTube serves only that way (artist mixes, radios). */
+export async function watchPlaylist(playlistId: string): Promise<MusicItem[]> {
+  if (!/^RD[\w-]{2,200}$/u.test(playlistId)) return [];
+  const raw = await guarded(() => invoke('music_watch_playlist', { playlistId }));
+  return parsePage({ items: raw, continuation: null }).items.filter((item) => item.kind === 'song');
+}
+
 /** YouTube Music's radio after a song, for Autoplay when the queue runs out. */
 export async function musicRadio(videoId: string): Promise<MusicItem[]> {
   if (!/^[\w-]{11}$/u.test(videoId)) return [];

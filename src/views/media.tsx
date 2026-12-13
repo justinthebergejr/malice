@@ -222,7 +222,8 @@ export function CardGrid({ children, round, wide, label }: { children: ReactNode
 export function subtitleFor(item: MusicItem): string {
   switch (item.kind) {
     case 'album': return [item.artist, item.detail].filter(Boolean).join(' · ') || 'Album';
-    case 'playlist': return ['Playlist', item.artist].filter(Boolean).join(' · ');
+    // YouTube sometimes sends "Playlist • YouTube Music" as the author: don't say Playlist twice.
+    case 'playlist': return /^playlist\b/iu.test(item.artist) ? item.artist.replace(/^playlist\s*[•·]\s*/iu, 'Playlist · ') : ['Playlist', item.artist].filter(Boolean).join(' · ');
     case 'artist': return item.detail || item.artist || 'Artist';
     default: return item.artist || 'Unknown artist';
   }

@@ -1,6 +1,6 @@
 import { hasBackend } from '../../core/platform/runtime';
 import { useArtistLogo } from '../../features/music/useArtistLogo';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MusicArtist, MusicItem } from '../../core/music/types';
 import { useArtist } from '../../features/music/useArtist';
 import { formatTime } from '../../core/player/formatTime';
@@ -120,20 +120,12 @@ export function ArtistPage({ id, title, onDiscography }: {
 
         {artist.kind === 'channel' && <ChannelShelves artist={artist} uploads={songsPlaylist} />}
         {artist.kind !== 'channel' && (artist.albums.length > 0 || artist.singles.length > 0) && (
-          <section className="artist-releases" aria-label="Releases">
-            <div className="section-header">
-              <Segmented label="Releases" value={releases} onChange={setReleases} options={[
-                { value: 'albums', label: 'Albums', count: String(artist.albums.length) },
-                { value: 'singles', label: 'Singles & EPs', count: String(artist.singles.length) },
-              ]} />
-              {list.length > 5 && (
-                <button type="button" className="text-button" onClick={() => onDiscography(releases)}>Show all</button>
-              )}
-            </div>
-            <CardGrid label={releases}>
-              {list.slice(0, 5).map((item) => <MediaCard key={item.id} item={item} subtitle={item.detail ?? 'Album'} />)}
-            </CardGrid>
-          </section>
+          <RowSection label="Releases" items={list} onShowAll={list.length > 5 ? () => onDiscography(releases) : undefined}
+            header={<Segmented label="Releases" value={releases} onChange={setReleases} options={[
+              { value: 'albums', label: 'Albums', count: String(artist.albums.length) },
+              { value: 'singles', label: 'Singles & EPs', count: String(artist.singles.length) },
+            ]} />}
+            card={(item) => <MediaCard key={item.id} item={item} subtitle={item.detail ?? 'Album'} />} />
         )}
         {artist.kind !== 'channel' && <>
           <VideoShelves videos={artist.videos ?? []} live={artist.live ?? []} />
@@ -152,7 +144,42 @@ function mixItem(artist: MusicArtist): MusicItem {
     durationSec: 0, artUrl: artist.artUrl, available: true };
 }
 
-/** Videos and live performances: one section with tabs, as wide 16:9 cards. */
+/**
+ * One artist shelf: every card in a row that scrolls sideways (arrows like Home), the full
+ * width of the page. Show all opens the full list: `onShowAll` if given (the discography),
+ * otherwise the row opens up into a grid.
+ */
+function RowSection({ label, header, items, card, wide = false, round = false, onShowAll }: {
+  label: string; header: ReactNode; items: MusicItem[]; card: (item: MusicItem, index: number) => ReactNode;
+  wide?: boolean; round?: boolean; onShowAll?: () => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const [grid, setGrid] = useState(false);
+  if (!items.length) return null;
+  const scroll = (direction: number) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.85, behavior: 'smooth' });
+  const showAll = onShowAll ?? (items.length > 5 ? () => setGrid((value) => !value) : undefined);
+  return (
+    <section className="artist-releases" aria-label={label}>
+      <div className="section-header">
+        {header}
+        <div className="shelf-actions">
+          {!grid && <>
+            <button type="button" className="shelf-arrow" aria-label={`Scroll ${label} left`} onClick={() => scroll(-1)}><Icon name="chevron-left" /></button>
+            <button type="button" className="shelf-arrow" aria-label={`Scroll ${label} right`} onClick={() => scroll(1)}><Icon name="chevron-right" /></button>
+          </>}
+          {showAll && <button type="button" className="text-button" onClick={showAll}>{grid ? 'Show less' : 'Show all'}</button>}
+        </div>
+      </div>
+      {grid
+        ? <CardGrid label={label} wide={wide} round={round}>{items.map(card)}</CardGrid>
+        : <div ref={row} className={`card-row${wide ? ' card-row-wide' : ''}${round ? ' card-row-round' : ''}`} role="list" aria-label={label}>
+          {items.map(card)}
+        </div>}
+    </section>
+  );
+}
+
+/** Videos and live performances: one section with tabs, as wide 16:9 cards that play as video. */
 function VideoShelves({ videos, live }: { videos: MusicItem[]; live: MusicItem[] }) {
   const music = useMusic();
   const tabs = [
@@ -160,49 +187,28 @@ function VideoShelves({ videos, live }: { videos: MusicItem[]; live: MusicItem[]
     { value: 'live' as const, label: 'Live performances', items: live },
   ].filter((tab) => tab.items.length > 0);
   const [chosen, setChosen] = useState<'videos' | 'live'>('videos');
-  const [all, setAll] = useState(false);
   const tab = tabs.find((entry) => entry.value === chosen) ?? tabs[0];
   if (!tab) return null;
   return (
-    <section className="artist-releases" aria-label="Videos">
-      <div className="section-header">
-        {tabs.length > 1
-          ? <Segmented label="Videos" value={tab.value} onChange={(value) => { setChosen(value); setAll(false); }}
-            options={tabs.map((entry) => ({ value: entry.value, label: entry.label, count: String(entry.items.length) }))} />
-          : <h2>{tab.label}</h2>}
-        {tab.items.length > 3 && (
-          <button type="button" className="text-button" onClick={() => setAll((value) => !value)}>{all ? 'Show less' : 'Show all'}</button>
-        )}
-      </div>
-      <CardGrid label={tab.label} wide>
-        {(all ? tab.items : tab.items.slice(0, 3)).map((item, index) => (
-          // These are music videos: they play as video, then carry on through the tab.
-          <MediaCard key={item.id} item={item} subtitle={item.detail ?? item.artist}
-            onOpen={() => music.playVideos(tab.items, index)} />
-        ))}
-      </CardGrid>
-    </section>
+    <RowSection key={tab.value} label={tab.label} items={tab.items} wide
+      header={tabs.length > 1
+        ? <Segmented label="Videos" value={tab.value} onChange={setChosen}
+          options={tabs.map((entry) => ({ value: entry.value, label: entry.label, count: String(entry.items.length) }))} />
+        : <h2>{tab.label}</h2>}
+      card={(item, index) => (
+        <MediaCard key={item.id} item={item} subtitle={item.detail ?? item.artist}
+          onOpen={() => music.playVideos(tab.items, index)} />
+      )} />
   );
 }
 
-/** One more shelf from the artist's page: five cards, Show all for the rest. */
+/** One more shelf from the artist's page. */
 function ArtistShelf({ title, items, round = false }: { title: string; items: MusicItem[]; round?: boolean }) {
-  const [all, setAll] = useState(false);
-  if (!items.length) return null;
   return (
-    <section className="artist-releases" aria-label={title}>
-      <div className="section-header">
-        <h2>{title}</h2>
-        {items.length > 5 && (
-          <button type="button" className="text-button" onClick={() => setAll((value) => !value)}>{all ? 'Show less' : 'Show all'}</button>
-        )}
-      </div>
-      <CardGrid label={title} round={round}>
-        {(all ? items : items.slice(0, 5)).map((item) => (
-          <MediaCard key={item.id} item={item} round={round} subtitle={item.kind === 'song' ? item.detail ?? item.artist : subtitleFor(item)} />
-        ))}
-      </CardGrid>
-    </section>
+    <RowSection label={title} items={items} round={round} header={<h2>{title}</h2>}
+      card={(item) => (
+        <MediaCard key={item.id} item={item} round={round} subtitle={item.kind === 'song' ? item.detail ?? item.artist : subtitleFor(item)} />
+      )} />
   );
 }
 

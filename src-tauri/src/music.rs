@@ -707,6 +707,23 @@ pub(crate) fn radio(video_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>,
     Ok(radio_items(&json, video_id))
 }
 
+/// A mix played as a queue, the way YouTube Music starts one: artist mixes (RDEM…) and
+/// other radios aren't pages that can be browsed, only queues.
+pub(crate) fn watch_playlist(playlist_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>, String> {
+    if !playlist_id.starts_with("RD") { return Err("Invalid Music item".into()); }
+    validate_collection(playlist_id, CollectionKind::Playlist)?;
+    let _slot = slot()?;
+    let mut body = serde_json::Map::new();
+    body.insert("playlistId".into(), playlist_id.into());
+    body.insert("isAudioOnly".into(), true.into());
+    body.insert("enablePersistentPlaylistPanel".into(), true.into());
+    let raw = post("https://music.youtube.com/youtubei/v1/next?prettyPrint=false", body, None, auth)?;
+    let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
+    let items = radio_items(&json, "");
+    if items.is_empty() { return Err("Nothing playable".into()); }
+    Ok(items)
+}
+
 fn radio_items(json: &serde_json::Value, seed: &str) -> Vec<Item> {
     let Some(contents) = find_key(json, "playlistPanelRenderer").and_then(|p| p.get("contents")).and_then(|c| c.as_array()) else {
         return Vec::new();

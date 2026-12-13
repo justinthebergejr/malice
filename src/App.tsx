@@ -7,7 +7,7 @@ import { getAudioEngine } from './core/audio/AudioEngine';
 import { CanvasVisualizer } from './core/visualizer/CanvasVisualizer';
 import { importLocalTrack, keepPathsForTrack, prefetchTrackSource, resolveYouTubeTrack } from './core/platform/media';
 import { cacheEvict } from './core/platform/cache';
-import { browseMusic } from './core/platform/music';
+import { browseMusic, watchPlaylist } from './core/platform/music';
 import { copyText, musicUrl, openExternal } from './core/platform/links';
 import type { ToolchainStatus } from './core/platform/toolchain';
 import { hasBackend, isTauri, isWeb } from './core/platform/runtime';
@@ -526,6 +526,15 @@ export default function App() {
   const tracksOf = useCallback(async (item: MusicItem) => {
     if (item.kind === 'song') return [item];
     if (item.kind === 'artist') return [];
+    // Mixes YouTube serves only as a queue (artist mixes, radios) can't be browsed as a page.
+    const mix = item.kind === 'playlist' && /^(VL)?RD/u.test(item.id) && !/^(VL)?RDCLAK/u.test(item.id);
+    if (mix) {
+      try {
+        const page = await browseMusic(item.id, item.kind);
+        if (page.items.some((entry) => entry.kind === 'song')) return page.items;
+      } catch { /* not a page: play it as a queue */ }
+      return watchPlaylist(item.id.replace(/^VL/u, ''));
+    }
     return (await browseMusic(item.id, item.kind)).items;
   }, []);
 

@@ -995,9 +995,11 @@ h1, h2, h3, p { margin: 0; }
 .np-hero > .artwork-fallback svg { width: 64px; height: 64px; }
 /* Music video: crisp 16:9 frame near the top of the panel. */
 .np-hero[data-video] {
-  width: calc(100% - 32px);
-  aspect-ratio: 16 / 9;
-  margin: 6px 16px 16px;
+  /* The video's own shape (MusicVideo sets --video-ar), so a 4:3 video has no side bars;
+     tall videos are held to a sensible height and centred. */
+  width: min(calc(100% - 32px), 46dvh * var(--video-ar, 1.7778));
+  aspect-ratio: var(--video-ar, 16 / 9);
+  margin: 6px auto 16px;
   /* Letterboxing shows the panel itself, blurred, rather than black bars or a stock image. */
   background: color-mix(in srgb, var(--window) 25.1%, transparent);
   -webkit-backdrop-filter: blur(28px) saturate(1.3);
@@ -3077,3 +3079,6 @@ h1, h2, h3, p { margin: 0; }
 .card-grid-wide { grid-template-columns: repeat(auto-fill, 236px); }
 .card-grid-wide .media-card .art { aspect-ratio: 16 / 9; }
 .product-shell[data-layout='compact'] .card-grid-wide { grid-template-columns: minmax(0, 1fr); }
+.card-row.card-row-wide { grid-auto-columns: 236px; }
+.card-row.card-row-wide .media-card .art { aspect-ratio: 16 / 9; }
+.card-row.card-row-round { grid-auto-columns: 148px; }
