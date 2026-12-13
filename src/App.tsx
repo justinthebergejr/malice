@@ -695,6 +695,7 @@ export default function App() {
   const actions: MusicActions = {
     canPlay, currentId, playing: snapshot.state === 'playing',
     playItems, playCollection, enqueue, open: openItem, menu: openMenu, songMenu,
+    playVideos: (items, index) => { if (!canPlay) return; setVideoMode(true); playItems(items, index); },
     connected, notify: setNotice, libraryChanged, newPlaylist: (songs = []) => setDialog({ kind: 'create', songs }), follows,
   };
 

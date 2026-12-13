@@ -136,8 +136,7 @@ export function ArtistPage({ id, title, onDiscography }: {
           </section>
         )}
         {artist.kind !== 'channel' && <>
-          <ArtistShelf title="Videos" items={artist.videos ?? []} />
-          <ArtistShelf title="Live performances" items={artist.live ?? []} />
+          <VideoShelves videos={artist.videos ?? []} live={artist.live ?? []} />
           <ArtistShelf title="Playlists" items={artist.playlists} />
           <ArtistShelf title="Featured on" items={artist.featured ?? []} />
           <ArtistShelf title="Fans might also like" items={artist.similar ?? []} round />
@@ -151,6 +150,39 @@ export function ArtistPage({ id, title, onDiscography }: {
 function mixItem(artist: MusicArtist): MusicItem {
   return { id: artist.mix ?? '', kind: 'playlist', title: `${artist.name} Mix`, artist: artist.name, album: null,
     durationSec: 0, artUrl: artist.artUrl, available: true };
+}
+
+/** Videos and live performances: one section with tabs, as wide 16:9 cards. */
+function VideoShelves({ videos, live }: { videos: MusicItem[]; live: MusicItem[] }) {
+  const music = useMusic();
+  const tabs = [
+    { value: 'videos' as const, label: 'Videos', items: videos },
+    { value: 'live' as const, label: 'Live performances', items: live },
+  ].filter((tab) => tab.items.length > 0);
+  const [chosen, setChosen] = useState<'videos' | 'live'>('videos');
+  const [all, setAll] = useState(false);
+  const tab = tabs.find((entry) => entry.value === chosen) ?? tabs[0];
+  if (!tab) return null;
+  return (
+    <section className="artist-releases" aria-label="Videos">
+      <div className="section-header">
+        {tabs.length > 1
+          ? <Segmented label="Videos" value={tab.value} onChange={(value) => { setChosen(value); setAll(false); }}
+            options={tabs.map((entry) => ({ value: entry.value, label: entry.label, count: String(entry.items.length) }))} />
+          : <h2>{tab.label}</h2>}
+        {tab.items.length > 3 && (
+          <button type="button" className="text-button" onClick={() => setAll((value) => !value)}>{all ? 'Show less' : 'Show all'}</button>
+        )}
+      </div>
+      <CardGrid label={tab.label} wide>
+        {(all ? tab.items : tab.items.slice(0, 3)).map((item, index) => (
+          // These are music videos: they play as video, then carry on through the tab.
+          <MediaCard key={item.id} item={item} subtitle={item.detail ?? item.artist}
+            onOpen={() => music.playVideos(tab.items, index)} />
+        ))}
+      </CardGrid>
+    </section>
+  );
 }
 
 /** One more shelf from the artist's page: five cards, Show all for the rest. */

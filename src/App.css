@@ -3072,3 +3072,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .queue-list li[data-drop='before']::before { top: -1px; }
 .queue-list li[data-drop='after']::before { bottom: -1px; }
+
+/* Video cards (artist Videos / Live performances): 16:9 covers, wider cards. */
+.card-grid-wide { grid-template-columns: repeat(auto-fill, 236px); }
+.card-grid-wide .media-card .art { aspect-ratio: 16 / 9; }
+.product-shell[data-layout='compact'] .card-grid-wide { grid-template-columns: minmax(0, 1fr); }

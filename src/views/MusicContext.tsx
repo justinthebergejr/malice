@@ -18,6 +18,8 @@ export interface MusicActions {
   menu: (event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => void;
   /** A song's menu entries, by section (the player's "…" menu arranges them itself). */
   songMenu: (item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => SongMenu;
+  /** Play music videos as videos: turns video mode on, then plays from `index`. */
+  playVideos: (items: MusicItem[], index: number) => void;
   /** Signed in to YouTube Music. */
   connected: boolean;
   /** Short confirmation at the bottom of the window. */
@@ -35,6 +37,7 @@ export const MusicContext = createContext<MusicActions>({
   canPlay: false, currentId: null, playing: false,
   playItems: noop, playCollection: noop, enqueue: noop, open: noop, menu: noop,
   songMenu: () => ({ play: [], library: [], navigate: [], share: [] }),
+  playVideos: () => undefined,
   connected: false, notify: noop, libraryChanged: noop, newPlaylist: noop, follows: () => null,
 });
 

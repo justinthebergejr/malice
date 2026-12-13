@@ -84,8 +84,10 @@ export function LikedArt() {
   return <span className="art art-liked" aria-hidden="true"><Icon name="heart-filled" /></span>;
 }
 
-export function MediaCard({ item, subtitle, art, round }: {
+export function MediaCard({ item, subtitle, art, round, onOpen }: {
   item: MusicItem; subtitle: ReactNode; art?: ReactNode; round?: boolean;
+  /** Replaces opening the item (e.g. play a music video as video). */
+  onOpen?: () => void;
 }) {
   const music = useMusic();
   const covers = useCustomCovers();
@@ -94,7 +96,7 @@ export function MediaCard({ item, subtitle, art, round }: {
     <div className={`media-card${round ? ' media-card-round' : ''}`} role="listitem"
       onContextMenu={(event) => music.menu(event, item)}>
       <div className="media-card-art">
-        <button type="button" className="media-card-open" onClick={() => music.open(item)}
+        <button type="button" className="media-card-open" onClick={() => (onOpen ? onOpen() : music.open(item))}
           aria-label={`Open ${item.title}`}>
           {art ?? (isMix(item) && !hasCustomCover(item, covers)
             ? <MixArt id={item.id} title={item.title} />
@@ -213,8 +215,8 @@ function CollageArt({ id }: { id: string }) {
   );
 }
 
-export function CardGrid({ children, round, label }: { children: ReactNode; round?: boolean; label: string }) {
-  return <div className={`card-grid${round ? ' card-grid-round' : ''}`} role="list" aria-label={label}>{children}</div>;
+export function CardGrid({ children, round, wide, label }: { children: ReactNode; round?: boolean; wide?: boolean; label: string }) {
+  return <div className={`card-grid${round ? ' card-grid-round' : ''}${wide ? ' card-grid-wide' : ''}`} role="list" aria-label={label}>{children}</div>;
 }
 
 export function subtitleFor(item: MusicItem): string {
