@@ -29,8 +29,17 @@ export interface MusicArtist {
   songs: MusicItem[];
   albums: MusicItem[];
   singles: MusicItem[];
-  /** A channel's own playlists. */
+  /** A channel's own playlists, or an artist's Playlists shelf. */
   playlists: MusicItem[];
+  /** The artist's Mix (radio) playlist id. */
+  mix?: string | null;
+  /** "1.2M monthly audience", shown under the name. */
+  audience?: string | null;
+  /** Music videos, live performances, playlists featuring the artist, and similar artists. */
+  videos?: MusicItem[];
+  live?: MusicItem[];
+  featured?: MusicItem[];
+  similar?: MusicItem[];
   /** A YouTube Music artist page, or an ordinary YouTube channel. */
   kind: 'artist' | 'channel';
   /** YouTube's badge: official artist channel, or verified. */

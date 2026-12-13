@@ -6,7 +6,7 @@ import { useArtist } from '../../features/music/useArtist';
 import { formatTime } from '../../core/player/formatTime';
 import { Icon } from '../Icon';
 import {
-  Artwork, CardGrid, LayoutToggle, MediaCard, PrimaryActions, Segmented, SelectMenu, Status, TrackList,
+  Artwork, CardGrid, LayoutToggle, MediaCard, PrimaryActions, Segmented, SelectMenu, Status, TrackList, subtitleFor,
   type Layout,
 } from '../media';
 import { useMusic } from '../MusicContext';
@@ -67,7 +67,8 @@ export function ArtistPage({ id, title, onDiscography }: {
           <h1 className={logo ? 'artist-logo-title' : undefined}>
             {logo ? <img className="artist-logo" src={logo} alt={artist?.name ?? title} /> : artist?.name ?? title}
           </h1>
-          {artist?.subscribers && <p>{artist.subscribers} subscribers</p>}
+          {/* Monthly audience under the name; subscribers are in About. Channels have only subscribers. */}
+          {artist?.audience ? <p>{artist.audience}</p> : artist?.subscribers && <p>{artist.subscribers} subscribers</p>}
         </div>
       </header>
       <Status busy={busy && !artist} skeleton="tracks" error={error} onRetry={retry} />
@@ -75,6 +76,12 @@ export function ArtistPage({ id, title, onDiscography }: {
         <PrimaryActions disabled={!music.canPlay || songs.length === 0}
           onPlay={() => music.playItems(songs, firstPlayable(songs), false, self)}
           onShuffle={() => songsPlaylist ? music.playCollection(songsPlaylist, true, self) : music.playItems(songs, 0, true, self)}>
+          {artist.mix && (
+            <button type="button" className="button-tonal" disabled={!music.canPlay}
+              onClick={() => music.playCollection(mixItem(artist), false, self)}>
+              <Icon name="radio" />Mix
+            </button>
+          )}
           {follow.following !== null && (
             <button type="button" className="button-tonal follow-button" aria-pressed={follow.following}
               disabled={follow.busy} onClick={() => follow.toggle(artist.name)}>
@@ -117,7 +124,7 @@ export function ArtistPage({ id, title, onDiscography }: {
             <div className="section-header">
               <Segmented label="Releases" value={releases} onChange={setReleases} options={[
                 { value: 'albums', label: 'Albums', count: String(artist.albums.length) },
-                { value: 'singles', label: 'Singles', count: String(artist.singles.length) },
+                { value: 'singles', label: 'Singles & EPs', count: String(artist.singles.length) },
               ]} />
               {list.length > 5 && (
                 <button type="button" className="text-button" onClick={() => onDiscography(releases)}>Show all</button>
@@ -128,8 +135,42 @@ export function ArtistPage({ id, title, onDiscography }: {
             </CardGrid>
           </section>
         )}
+        {artist.kind !== 'channel' && <>
+          <ArtistShelf title="Videos" items={artist.videos ?? []} />
+          <ArtistShelf title="Live performances" items={artist.live ?? []} />
+          <ArtistShelf title="Playlists" items={artist.playlists} />
+          <ArtistShelf title="Featured on" items={artist.featured ?? []} />
+          <ArtistShelf title="Fans might also like" items={artist.similar ?? []} round />
+        </>}
       </>}
     </div>
+  );
+}
+
+/** The artist's radio, as a playlist item to play. */
+function mixItem(artist: MusicArtist): MusicItem {
+  return { id: artist.mix ?? '', kind: 'playlist', title: `${artist.name} Mix`, artist: artist.name, album: null,
+    durationSec: 0, artUrl: artist.artUrl, available: true };
+}
+
+/** One more shelf from the artist's page: five cards, Show all for the rest. */
+function ArtistShelf({ title, items, round = false }: { title: string; items: MusicItem[]; round?: boolean }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  return (
+    <section className="artist-releases" aria-label={title}>
+      <div className="section-header">
+        <h2>{title}</h2>
+        {items.length > 5 && (
+          <button type="button" className="text-button" onClick={() => setAll((value) => !value)}>{all ? 'Show less' : 'Show all'}</button>
+        )}
+      </div>
+      <CardGrid label={title} round={round}>
+        {(all ? items : items.slice(0, 5)).map((item) => (
+          <MediaCard key={item.id} item={item} round={round} subtitle={item.kind === 'song' ? item.detail ?? item.artist : subtitleFor(item)} />
+        ))}
+      </CardGrid>
+    </section>
   );
 }
 

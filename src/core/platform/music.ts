@@ -100,6 +100,10 @@ function parseArtist(raw: unknown): MusicArtist {
     if (items.some((item) => item.kind !== kind)) throw new Error('Invalid Music item');
     return items;
   };
+  const optionalList = (field: unknown, kind: MusicItem['kind']): MusicItem[] => {
+    if (field === undefined || field === null) return [];
+    try { return list(field, kind); } catch { return []; }
+  };
   if (typeof value.id !== 'string' || !/^UC[\w-]{1,62}$/u.test(value.id) || typeof value.name !== 'string') {
     throw new Error('Invalid Music response');
   }
@@ -111,6 +115,11 @@ function parseArtist(raw: unknown): MusicArtist {
     songsPlaylist: songsPlaylist && /^[\w-]+$/u.test(songsPlaylist) ? songsPlaylist : null,
     songs: list(value.songs, 'song'), albums: list(value.albums, 'album'), singles: list(value.singles, 'album'),
     playlists: value.playlists === undefined ? [] : list(value.playlists, 'playlist'),
+    mix: (() => { const mix = optional(value.mix, 160); return mix && /^RD[\w-]+$/u.test(mix) ? mix : null; })(),
+    audience: optional(value.audience, 64),
+    // Extra shelves: a malformed one is left out, never the whole page.
+    videos: optionalList(value.videos, 'song'), live: optionalList(value.live, 'song'),
+    featured: optionalList(value.featured, 'playlist'), similar: optionalList(value.similar, 'artist'),
     kind: value.kind === 'channel' ? 'channel' : 'artist',
     verified: value.verified === 'artist' || value.verified === 'verified' ? value.verified : null,
     subscribed: typeof value.subscribed === 'boolean' ? value.subscribed : null,

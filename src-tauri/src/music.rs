@@ -338,6 +338,21 @@ pub(crate) struct Artist {
     pub singles: Vec<Item>,
     /// A channel's own playlists.
     pub playlists: Vec<Item>,
+    /// The artist's Mix (radio) playlist, from the page's Mix button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mix: Option<String>,
+    /// "1.2M monthly audience", shown under the name (subscribers move to About).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<String>,
+    /// Music videos, live performances, playlists featuring the artist, and similar artists.
+    #[serde(default)]
+    pub videos: Vec<Item>,
+    #[serde(default)]
+    pub live: Vec<Item>,
+    #[serde(default)]
+    pub featured: Vec<Item>,
+    #[serde(default)]
+    pub similar: Vec<Item>,
     /// `artist` for a YouTube Music artist page, `channel` for an ordinary channel.
     pub kind: &'static str,
     /// YouTube's badge: `artist` (official artist channel) or `verified`.
@@ -514,6 +529,7 @@ fn artist_page(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String> {
             artists: links, album_id: album_link(&album_id),
             detail: Some(s.plays).filter(|p| !p.is_empty() && p.len() <= 32), available: true }
     }).take(MAX_ITEMS).collect::<Vec<_>>();
+    let extra = artist_extras(&raw, &artist.name);
     for list in [&songs, &albums, &singles] {
         // Same ID checks as every other page.
         if let Err(error) = finish_check(list) { return Err(error); }
@@ -522,9 +538,54 @@ fn artist_page(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String> {
         id: artist.channel_id.get_raw().to_owned(), name: artist.name,
         description: artist.description.map(|d| d.chars().take(2000).collect()),
         subscribers: artist.subscribers, art_url: artwork(&artist.thumbnails),
-        songs_playlist, songs, albums, singles, playlists: Vec::new(), kind: "artist", verified: None,
+        mix: extra.mix, audience: extra.audience, videos: extra.videos, live: extra.live, featured: extra.featured, similar: extra.similar,
+        songs_playlist, songs, albums, singles, playlists: extra.playlists, kind: "artist", verified: None,
         subscribed: if auth.is_some() { serde_json::from_str(&raw).ok().as_ref().and_then(artist_subscribed) } else { None },
     })
+}
+
+/// The artist page's other shelves, read from the page (ytmapi-rs reads only songs,
+/// albums and singles), and the Mix button's playlist.
+#[derive(Default)]
+struct ArtistExtras { mix: Option<String>, audience: Option<String>, videos: Vec<Item>, live: Vec<Item>, playlists: Vec<Item>, featured: Vec<Item>, similar: Vec<Item> }
+
+fn artist_extras(raw: &str, artist: &str) -> ArtistExtras {
+    let mut extras = ArtistExtras::default();
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else { return extras };
+    // The header's Mix button starts the artist's radio playlist (RDEM…).
+    extras.mix = json.get("header").and_then(|header| find_key(header, "startRadioButton"))
+        .and_then(|button| find_key(button, "playlistId")).and_then(|v| v.as_str())
+        .filter(|id| id.starts_with("RD") && validate_collection(id, CollectionKind::Playlist).is_ok())
+        .map(str::to_owned);
+    // "1.2M monthly audience" under the artist's name.
+    extras.audience = json.get("header").and_then(|header| find_key(header, "monthlyListenerCount"))
+        .map(|count| text(Some(count))).filter(|count| !count.is_empty() && count.len() <= 64);
+    let mut shelves = Vec::new();
+    collect_key(&json, "musicCarouselShelfRenderer", &mut |shelf| shelves.push(shelf.clone()));
+    for shelf in &shelves {
+        let title = shelf.pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
+            .map(|t| text(Some(t))).unwrap_or_default().to_ascii_lowercase();
+        let (target, kind): (&mut Vec<Item>, &str) = match title.as_str() {
+            "videos" => (&mut extras.videos, "song"),
+            t if t.starts_with("live performance") => (&mut extras.live, "song"),
+            "playlists" => (&mut extras.playlists, "playlist"),
+            "featured on" => (&mut extras.featured, "playlist"),
+            t if t.starts_with("fans might also like") || t.starts_with("fans also like") || t == "similar artists" => (&mut extras.similar, "artist"),
+            _ => continue,
+        };
+        let cards = shelf.get("contents").and_then(|c| c.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+        for item in cards.iter().filter_map(|card| card.get("musicTwoRowItemRenderer")).filter_map(card_item) {
+            if item.kind != kind || target.iter().any(|known| known.id == item.id) || target.len() >= MAX_ITEMS { continue; }
+            let mut item = item;
+            if item.kind == "song" && item.artist.is_empty() { item.artist = artist.to_owned(); }
+            target.push(item);
+        }
+    }
+    // Same ID checks as every other list; a shelf that fails is left out, not the page.
+    for list in [&mut extras.videos, &mut extras.live, &mut extras.playlists, &mut extras.featured, &mut extras.similar] {
+        if finish_check(list).is_err() { list.clear(); }
+    }
+    extras
 }
 
 /// Album cards from the artist page's singles/EPs carousel.
@@ -602,7 +663,7 @@ fn channel_page(id: &str, raw: &str) -> Result<Artist, String> {
     // Every channel's uploads are the "UU" playlist: same ID after the "UC" prefix.
     let uploads = id.strip_prefix("UC").map(|rest| format!("UU{rest}"));
     Ok(Artist { id: id.to_owned(), name: name.chars().take(200).collect(), description, subscribers, art_url,
-        songs_playlist: uploads, songs, albums, singles: Vec::new(), playlists, kind: "channel", verified: None, subscribed: None })
+        songs_playlist: uploads, songs, albums, singles: Vec::new(), playlists, mix: None, audience: None, videos: Vec::new(), live: Vec::new(), featured: Vec::new(), similar: Vec::new(), kind: "channel", verified: None, subscribed: None })
 }
 
 /// "Channel • 12K views" -> "12K". Anything else is not shown as a play count.
@@ -1710,6 +1771,38 @@ mod tests {
         assert_eq!(singles.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Short one", "Another"]);
         assert!(singles.iter().all(|s| s.kind == "album" && s.art_url.is_some()));
         assert!(singles_shelf("{}", "x").is_empty());
+    }
+
+    #[test]
+    fn artist_extras_read_mix_audience_and_other_shelves() {
+        let card = |nav: serde_json::Value, title: &str| serde_json::json!({"musicTwoRowItemRenderer": {
+            "title": {"runs": [{"text": title}]}, "subtitle": {"runs": [{"text": "1M views"}]},
+            "navigationEndpoint": nav}});
+        let video = |id: &str, title: &str| card(serde_json::json!({"watchEndpoint": {"videoId": id}}), title);
+        let browse = |id: &str, title: &str| card(serde_json::json!({"browseEndpoint": {"browseId": id}}), title);
+        let shelf = |title: &str, cards: Vec<serde_json::Value>| serde_json::json!({"musicCarouselShelfRenderer": {
+            "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": title}]}}},
+            "contents": cards}});
+        let page = serde_json::json!({
+            "header": {"musicImmersiveHeaderRenderer": {
+                "monthlyListenerCount": {"runs": [{"text": "1.2M monthly audience"}]},
+                "startRadioButton": {"buttonRenderer": {"navigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RDEMabcdefghijklmnopq"}}}}}},
+            "contents": [
+                shelf("Videos", vec![video("aaaaaaaaaaa", "Official video")]),
+                shelf("Live performances", vec![video("bbbbbbbbbbb", "Live at a festival")]),
+                shelf("Featured on", vec![browse("VLPLfeatured0000000001", "Big playlist")]),
+                shelf("Playlists", vec![browse("VLPLown000000000000001", "Their picks")]),
+                shelf("Fans might also like", vec![browse("UCsimilar0000000000000a", "Similar band")]),
+            ]}).to_string();
+        let extras = artist_extras(&page, "Some Artist");
+        assert_eq!(extras.mix.as_deref(), Some("RDEMabcdefghijklmnopq"));
+        assert_eq!(extras.audience.as_deref(), Some("1.2M monthly audience"));
+        assert_eq!(extras.videos.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["Official video"]);
+        assert_eq!(extras.live.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["bbbbbbbbbbb"]);
+        assert_eq!(extras.featured.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["PLfeatured0000000001"]);
+        assert_eq!(extras.playlists.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["Their picks"]);
+        assert_eq!(extras.similar.iter().map(|i| (i.kind, i.title.as_str())).collect::<Vec<_>>(), [("artist", "Similar band")]);
+        assert!(artist_extras("{}", "x").mix.is_none());
     }
 
     #[test]
