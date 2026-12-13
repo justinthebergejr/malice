@@ -859,6 +859,22 @@ function VideoTheater({
           <span className="video-progress vt-progress" role="status" aria-label="Loading music video" />
         )}
 
+        {/* Narrow song view: the cover and caption step aside for the lyrics, and the song is
+            named here instead, at the top, coming and going with the controls. */}
+        {!pictureReady && !typeStyle && songLayout === 'split' && (
+          <div className="vt-head" onClick={(event) => {
+            if ((event.target as HTMLElement).closest('.inline-link')) onClose();
+          }}>
+            <TrackArtwork url={artUrl} title={title} />
+            <div className="vt-head-text">
+              <h2>{albumLink
+                ? <button type="button" className="inline-link title-link" title={`Go to ${albumLink.title}`} onClick={() => onOpenAlbum(albumLink)}>{title}</button>
+                : title}</h2>
+              {artist && <p><ArtistNames text={artist} links={artists} /></p>}
+            </div>
+          </div>
+        )}
+
         {showWindowChrome && (
           <div className="vt-top">
             <div className="window-controls vt-window-controls">

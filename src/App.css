@@ -2947,3 +2947,46 @@ h1, h2, h3, p { margin: 0; }
 .nav-pin { display: none; margin-left: auto; color: var(--muted); }
 .nav-pin .icon { width: 14px; height: 14px; }
 .side-nav[data-expanded] .nav-pin { display: inline-flex; }
+
+/* ---- Theater song view, narrow ---------------------------------------------------- */
+/* Below this width the cover and the lyrics squeeze each other. The cover and caption
+   step aside, the lyrics take the width, and the song is named in a header at the top
+   that comes and goes with the controls. */
+.vt-head { display: none; }
+@container (max-width: 960px) {
+  .vt-stage[data-immersive] .vt-cover[data-layout='split'],
+  .vt-stage[data-immersive] .vt-caption[data-layout='split'] { opacity: 0; pointer-events: none; }
+  .vt-stage[data-immersive] .vt-lyrics { left: 7%; right: 7%; top: 72px; }
+  .vt-stage[data-immersive] .vt-head {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 150px 36px 20px;
+    color: #fff;
+    background: linear-gradient(180deg, #0a0808b3 0%, #0a080800 100%);
+    transition: opacity 200ms ease;
+    animation: player-in 320ms ease both;
+  }
+}
+.vt-head > .track-artwork, .vt-head > .artwork-fallback {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px #0008;
+}
+.vt-head-text { display: grid; min-width: 0; }
+.vt-head-text h2 {
+  font-family: var(--heading); font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vt-head-text p { margin-top: 2px; color: #ffffffb8; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-head .inline-link { color: inherit; }
+.video-theater[data-controls-hidden] .vt-head { opacity: 0; pointer-events: none; }
+.vt-stage.vt-flying .vt-head { opacity: 0; transition: none; }
