@@ -2999,17 +2999,20 @@ h1, h2, h3, p { margin: 0; }
   position: fixed;
   inset: 0;
   z-index: 25;
-  background: #0007;
+  background: #000000b8;
   animation: scrim-fade 180ms ease both;
 }
 @keyframes scrim-fade { from { opacity: 0; } }
 .product-shell[data-nav-over] .side-nav {
   position: relative;
   z-index: 30;
-  width: var(--nav-w);
+  /* Half the window. */
+  width: calc(50vw - var(--gap));
   box-shadow: 0 18px 60px #000a, 0 0 0 1px rgb(var(--ink) / 0.06);
   animation: over-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* Half the window; the column itself stays on its rail. */
+.product-shell[data-player-over] { --player-w: calc(50vw - var(--gap)); }
 .product-shell[data-player-over] .player-panel { z-index: 30; overflow: visible; }
 .product-shell[data-player-over] .now-playing:not(.now-playing-mini) {
   filter: drop-shadow(0 18px 40px #0009);
