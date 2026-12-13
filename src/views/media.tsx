@@ -96,8 +96,10 @@ export function MediaCard({ item, subtitle, art, round }: {
       <div className="media-card-art">
         <button type="button" className="media-card-open" onClick={() => music.open(item)}
           aria-label={`Open ${item.title}`}>
-          {art ?? <Artwork url={artFor(item, covers)} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
-            fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />}
+          {art ?? (isMix(item) && !hasCustomCover(item, covers)
+            ? <MixArt id={item.id} title={item.title} />
+            : <Artwork url={artFor(item, covers)} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
+              fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />)}
         </button>
         {playable && <button type="button" className="card-play" aria-label={`Play ${item.title}`}
           disabled={!music.canPlay} onClick={() => music.playCollection(item)}><Icon name="play" /></button>}
@@ -135,6 +137,53 @@ function collageFor(id: string): Promise<string[]> {
     collages.set(id, job);
   }
   return job;
+}
+
+/**
+ * Mixes and radios YouTube builds for the listener (My Mix, Discover Mix, song and artist
+ * radio: playlist ids starting RD). Its own curated playlists (RDCLAK…) come with designed
+ * covers and keep them.
+ */
+export function isMix(item: Pick<MusicItem, 'id' | 'kind'>): boolean {
+  const id = item.id.replace(/^VL/u, '');
+  return item.kind === 'playlist' && id.startsWith('RD') && !id.startsWith('RDCLAK');
+}
+
+function hasCustomCover(item: Pick<MusicItem, 'id'>, covers: Readonly<Record<string, string>>): boolean {
+  return Boolean(covers[item.id.replace(/^VL/u, '')]);
+}
+
+/**
+ * A mix's cover: its first song's art with the mix's name set over it, the way YouTube
+ * Music's curated playlists look. Loaded once the card scrolls into view.
+ */
+export function MixArt({ id, title, large = false, firstArt }: {
+  id: string; title: string; large?: boolean;
+  /** The first song's art when the page already has it (no lookup then). */
+  firstArt?: string | null;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [found, setUrl] = useState<string | null | undefined>(undefined);
+  const known = firstArt !== undefined ? safeArtworkUrl(firstArt) : undefined;
+  const url = known !== undefined ? known : found;
+  useEffect(() => {
+    const element = box.current;
+    if (!element || known !== undefined) return;
+    let active = true;
+    const load = () => { void collageFor(id).then((found) => { if (active) setUrl(found[0] ?? null); }); };
+    if (typeof IntersectionObserver !== 'function') { load(); return () => { active = false; }; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); load(); }
+    }, { rootMargin: '200px' });
+    observer.observe(element);
+    return () => { active = false; observer.disconnect(); };
+  }, [id, known]);
+  return (
+    <span ref={box} className={`art art-mix${large ? ' art-large' : ''}`} aria-hidden="true" data-ready={url ? true : undefined}>
+      {url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" /> : url === null ? <Icon name="album" /> : null}
+      <span className="art-mix-title">{title}</span>
+    </span>
+  );
 }
 
 /** Cover for a playlist or mix YouTube sends without one: a 2x2 of its songs' art,

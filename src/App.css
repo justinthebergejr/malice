@@ -3020,3 +3020,36 @@ h1, h2, h3, p { margin: 0; }
 }
 @keyframes over-in-left { from { transform: translateX(-24px); opacity: 0.4; } }
 @keyframes over-in-right { from { transform: translateX(24px); opacity: 0.4; } }
+
+/* ---- Mix covers: the first song's art with the mix's name over it ------------------ */
+.art.art-mix { container-type: inline-size; background: #1d1a19; }
+.art-mix::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #00000059 0%, #0000002e 55%, #00000014 100%);
+  pointer-events: none;
+}
+.art-mix img { transition: opacity 240ms ease; }
+.art-mix:not([data-ready]) img { opacity: 0; }
+.art-mix-title {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 10%;
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--heading);
+  font-size: 15cqw;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px #0006, 0 4px 18px #0009;
+  overflow-wrap: anywhere;
+}
+/* Small art (list rows, the sidebar) has no room for words. */
+@container (max-width: 72px) { .art-mix-title { display: none; } }

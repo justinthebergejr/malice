@@ -6,7 +6,7 @@ import type { MusicItem, MusicPage } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
 import type { MenuEntry } from '../ContextMenu';
 import { Icon } from '../Icon';
-import { ArtistNames, Artwork, LikedArt, PrimaryActions, Status, TrackList, countLabel, totalDuration } from '../media';
+import { ArtistNames, Artwork, LikedArt, MixArt, PrimaryActions, isMix, Status, TrackList, countLabel, totalDuration } from '../media';
 import { useMusic } from '../MusicContext';
 import { artFor, useCustomCovers } from '../../features/library/useCustomCovers';
 import { ConfirmDialog, PlaylistForm } from '../PlaylistDialogs';
@@ -93,7 +93,9 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
   return (
     <div className="page">
       <header className="collection-header" onContextMenu={(event) => music.menu(event, item)}>
-        {liked ? <LikedArt /> : <Artwork url={artFor(item, covers)} large />}
+        {liked ? <LikedArt /> : isMix(item) && !covers[item.id.replace(/^VL/u, '')]
+          ? <MixArt id={item.id} title={title} large firstArt={items.length ? items[0].artUrl : undefined} />
+          : <Artwork url={artFor(item, covers)} large />}
         <div className="collection-meta">
           <span className="eyebrow">{liked ? 'Playlist' : kind === 'album' ? header?.category ?? 'Album' : 'Playlist'}
             {owned && header?.privacy && <span className="privacy-badge">{PRIVACY_LABEL[header.privacy]}</span>}</span>
