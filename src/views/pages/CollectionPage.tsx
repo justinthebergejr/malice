@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { browseMusic } from '../../core/platform/music';
 import { deletePlaylist, editPlaylist, removeFromPlaylist, savePlaylist } from '../../core/platform/accountActions';
-import { musicUrl, openExternal } from '../../core/platform/links';
 import type { MusicItem, MusicPage } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
 import type { MenuEntry } from '../ContextMenu';
 import { Icon } from '../Icon';
 import { ArtistNames, Artwork, LikedArt, MixArt, PrimaryActions, isMix, Status, TrackList, countLabel, totalDuration } from '../media';
 import { useMusic } from '../MusicContext';
-import { artFor, useCustomCovers } from '../../features/library/useCustomCovers';
+import { useCustomCovers } from '../../features/library/useCustomCovers';
+import { clearCustomCover, setCustomCover } from '../../core/library/customCovers';
 import { ConfirmDialog, PlaylistForm } from '../PlaylistDialogs';
 import { firstPlayable } from './LibraryPage';
 
@@ -88,14 +88,15 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
     }];
   } : undefined;
 
-  const link = musicUrl({ id: item.id, kind: 'playlist' });
+  const customArt = covers[item.id.replace(/^VL/u, '')] ?? null;
+  const originalArt = isMix(item)
+    ? <MixArt id={item.id} title={title} large firstArt={items.length ? items[0].artUrl : undefined} />
+    : <Artwork url={item.artUrl} large />;
 
   return (
     <div className="page">
       <header className="collection-header" onContextMenu={(event) => music.menu(event, item)}>
-        {liked ? <LikedArt /> : isMix(item) && !covers[item.id.replace(/^VL/u, '')]
-          ? <MixArt id={item.id} title={title} large firstArt={items.length ? items[0].artUrl : undefined} />
-          : <Artwork url={artFor(item, covers)} large />}
+        {liked ? <LikedArt /> : customArt ? <Artwork url={customArt} large /> : originalArt}
         <div className="collection-meta">
           <span className="eyebrow">{liked ? 'Playlist' : kind === 'album' ? header?.category ?? 'Album' : 'Playlist'}
             {owned && header?.privacy && <span className="privacy-badge">{PRIVACY_LABEL[header.privacy]}</span>}</span>
@@ -156,14 +157,16 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
       {editing === 'details' && page && (
         <PlaylistForm mode="edit" onCancel={() => setEditing(null)}
           initial={{ title, description: header?.description ?? '', privacy: header?.privacy ?? 'PRIVATE' }}
-          onOpenCover={link ? () => void openExternal(link).catch(() => music.notify('Could not open link')) : undefined}
-          onSave={async (fields) => {
+          cover={{ art: customArt ? <Artwork url={customArt} large /> : originalArt, original: originalArt, custom: customArt !== null }}
+          onSave={async (fields, cover) => {
             const edit = {
               title: fields.title !== title ? fields.title : undefined,
               description: fields.description !== (header?.description ?? '') ? fields.description : undefined,
               privacy: fields.privacy !== header?.privacy ? fields.privacy : undefined,
             };
-            await editPlaylist(item.id, edit);
+            if (Object.values(edit).some((value) => value !== undefined)) await editPlaylist(item.id, edit);
+            if (cover === null) clearCustomCover(item.id);
+            else if (cover && !setCustomCover(item.id, cover)) music.notify('Not enough room to save that cover');
             setData((latest) => ({ ...latest, header: { owned: true, title: fields.title,
               description: fields.description || null, privacy: fields.privacy } }));
             setEditing(null);

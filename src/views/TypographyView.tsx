@@ -279,7 +279,19 @@ export function TypographyView({ lyrics, currentTime, appearance = DEFAULT_TYPE_
           break;
         }
       }
-      return line.words.map((word) => spots.get(word) ?? plain(0, 0, most * 0.5, word));
+      const placed = line.words.map((word) => spots.get(word) ?? plain(0, 0, most * 0.5, word));
+      // Last word on width: whatever the layout, every word stays inside the frame, with room
+      // for the depth and the camera's turn. Too wide shrinks the whole line about the centre.
+      let reach = 0;
+      line.words.forEach((word, index) => {
+        const spot = placed[index];
+        const w = measure(text(word), spot.size, 900, spot.serif) * (1 + Math.max(0, spot.z) / (Math.max(width, height) * 1.1));
+        reach = Math.max(reach, spot.left ? Math.max(Math.abs(spot.x), Math.abs(spot.x + w)) : Math.abs(spot.x) + w / 2);
+      });
+      const room = width * 0.44;
+      if (reach <= room) return placed;
+      const scale = room / reach;
+      return placed.map((spot) => ({ ...spot, x: spot.x * scale, y: spot.y * scale, size: spot.size * scale }));
     };
 
     const makeWord = (word: TypeWord, spot: Spot, parent: HTMLElement, split: boolean, weight = 900, extra = ''): WordNode => {
