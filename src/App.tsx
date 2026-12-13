@@ -57,6 +57,7 @@ import { musicRadio } from './core/platform/music';
 import { useAppPalette } from './features/theme/useAppPalette';
 import { clearRatings, knownRating, seedLiked, useRating, useToggleLike } from './features/account/likes';
 import { useCompactLayout } from './features/navigation/useCompactLayout';
+import { useTightLayout } from './features/navigation/useTightLayout';
 import musicNotices from '../docs/third-party-notices.md?raw';
 
 const YOUTUBE_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\//iu;
@@ -94,6 +95,17 @@ export default function App() {
 
   const [settings, changeSettings] = useSettings();
   const compact = useCompactLayout();
+  // A narrow window: both sides sit on their rails, and opening one lays it over the page.
+  const tight = useTightLayout(navExpanded, playerCollapsed, compact);
+  const [navOver, setNavOver] = useState(false);
+  const [playerOver, setPlayerOver] = useState(false);
+  useEffect(() => { if (!tight) { setNavOver(false); setPlayerOver(false); } }, [tight]);
+  useEffect(() => {
+    if (!navOver && !playerOver) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setNavOver(false); setPlayerOver(false); } };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [navOver, playerOver]);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [dialog, setDialog] = useState<
     | { kind: 'create'; songs: string[] }
@@ -777,8 +789,9 @@ export default function App() {
       onVolume={(value) => { player.setVolume(value); setVolume(value); }}
       onPrevious={() => void player.previous()} onNext={() => void player.next()}
       onShuffle={(on) => player.setShuffle(on)} onRepeat={(mode) => player.setRepeat(mode)}
-      collapsed={compact ? false : playerCollapsed}
+      collapsed={compact ? false : tight ? !playerOver : playerCollapsed}
       onCollapse={compact ? () => setPlayerOpen(false)
+        : tight ? (value) => { setPlayerOver(!value); if (!value) setNavOver(false); }
         : (value) => { store('malice.player.collapsed', value); setPlayerCollapsed(value); }}
       sheet={sheet} onSheet={setSheet}
       video={musicVideo} song={song} videoMode={videoMode} onVideoMode={setVideoMode} currentTime={heardTime}
@@ -801,7 +814,9 @@ export default function App() {
 
   return (
     <MusicContext.Provider value={actions}>
-      <AppShell palette={palette} navExpanded={navExpanded} playerCollapsed={playerCollapsed}
+      <AppShell palette={palette} navExpanded={tight ? false : navExpanded} playerCollapsed={tight ? true : playerCollapsed}
+        tight={tight} navOver={tight && navOver} playerOver={tight && playerOver}
+        onCloseOver={() => { setNavOver(false); setPlayerOver(false); }}
         artworkInspired={settings.colorScheme === 'artwork'}
         compact={compact} playerOpen={playerOpen}
         miniPlayer={compact ? (
@@ -812,12 +827,13 @@ export default function App() {
             onLike={connected && song ? (liked) => toggleLike(song.id, liked) : undefined} />
         ) : null}
         nav={
-          <SideNav expanded={compact ? false : navExpanded} compact={compact} connected={connected} route={route} playlists={playlists}
+          <SideNav expanded={compact ? false : tight ? navOver : navExpanded} compact={compact} connected={connected} route={route} playlists={playlists}
             onNewPlaylist={connected ? () => setDialog({ kind: 'create', songs: [] }) : undefined}
-            onToggle={() => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
-            onOpenPlaylist={(item) => go({ name: 'collection', item })}
+            onToggle={tight ? () => { setNavOver((value) => !value); setPlayerOver(false); }
+              : () => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
+            onOpenPlaylist={(item) => { setNavOver(false); go({ name: 'collection', item }); }}
             onPlaylistMenu={(event, item) => { if (item.id !== 'LM') openMenu(event, item); }}
-            onNavigate={(target) => go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target })} />
+            onNavigate={(target) => { setNavOver(false); go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target }); }} />
         }
         titleBar={
           <TitleBar canBack={nav.canBack || videoView === 'theater'} canForward={nav.canForward}
