@@ -155,6 +155,37 @@ describe('PlayerController', () => {
     controller.dispose();
   });
 
+  it('moves, removes and plays next upcoming songs between Queue and Up Next', async () => {
+    const controller = new PlayerController({
+      engine: engineArg(fakeEngine()), resolveSource: async () => 'http://127.0.0.1/m/a',
+    });
+    await controller.playQueue([makeTrack('yt:a'), makeTrack('yt:u1'), makeTrack('yt:u2'), makeTrack('yt:u3')], 0);
+    await controller.enqueue([makeTrack('yt:q1'), makeTrack('yt:q2')], 'end');
+    const ids = () => controller.getSnapshot().queue.map((track) => track.id);
+    expect(ids()).toEqual(['yt:a', 'yt:q1', 'yt:q2', 'yt:u1', 'yt:u2', 'yt:u3']);
+    // Dragged within Up Next: u3 before u1.
+    controller.moveUpcoming(5, 3, 'upnext');
+    expect(ids()).toEqual(['yt:a', 'yt:q1', 'yt:q2', 'yt:u3', 'yt:u1', 'yt:u2']);
+    // Dragged from Up Next into the Queue, after q1.
+    controller.moveUpcoming(4, 2, 'queue');
+    expect(ids()).toEqual(['yt:a', 'yt:q1', 'yt:u1', 'yt:q2', 'yt:u3', 'yt:u2']);
+    expect(controller.getSnapshot().queued).toBe(3);
+    // Dragged out of the Queue into Up Next.
+    controller.moveUpcoming(1, 6, 'upnext');
+    expect(ids()).toEqual(['yt:a', 'yt:u1', 'yt:q2', 'yt:u3', 'yt:u2', 'yt:q1']);
+    expect(controller.getSnapshot().queued).toBe(2);
+    controller.playNextFrom(4);
+    expect(ids().slice(0, 3)).toEqual(['yt:a', 'yt:u2', 'yt:u1']);
+    expect(controller.getSnapshot().queued).toBe(3);
+    controller.removeUpcoming(2);
+    expect(ids()).toEqual(['yt:a', 'yt:u2', 'yt:q2', 'yt:u3', 'yt:q1']);
+    // The current song can't be moved or removed this way.
+    controller.removeUpcoming(0);
+    controller.moveUpcoming(0, 3, 'upnext');
+    expect(ids()[0]).toBe('yt:a');
+    controller.dispose();
+  });
+
   it('plays repeated collection occurrences at the selected queue index', async () => {
     const engine = fakeEngine();
     const controller = new PlayerController({

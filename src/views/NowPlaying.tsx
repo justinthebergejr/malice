@@ -1,5 +1,6 @@
 import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlayerSnapshot, RepeatMode } from '../core/player/types';
@@ -91,7 +92,7 @@ export function NowPlaying({
   snapshot, volume, onTogglePlay, onSeek, onVolume, onPrevious, onNext, onShuffle, onRepeat,
   collapsed = false, onCollapse, sheet = 'none', onSheet, onJump,
   video, videoMode = false, onVideoMode, currentTime, videoView: controlledView, onVideoView, onVideoReady, onVideoFailed, song,
-  liked = null, onLike, onAddToPlaylist, onClearQueue, playbackRate = 1, onPlaybackRate,
+  liked = null, onLike, onAddToPlaylist, onClearQueue, onMoveQueue, onQueueMenu, playbackRate = 1, onPlaybackRate,
 }: {
   snapshot: PlayerSnapshot;
   volume: number;
@@ -121,6 +122,10 @@ export function NowPlaying({
   onVideoFailed?: (url: string) => void;
   /** Removes everything up next. */
   onClearQueue?: () => void;
+  /** A song dragged in the queue: `to` is the position it lands before; `section` where it was dropped. */
+  onMoveQueue?: (from: number, to: number, section: 'queue' | 'upnext') => void;
+  /** Right-click on a queue song. */
+  onQueueMenu?: (event: ReactMouseEvent, position: number) => void;
   /** Opens the add-to-playlist dialog for the current song. */
   onAddToPlaylist?: () => void;
   /** The account's rating of the song; null when unknown or signed out. */
@@ -132,6 +137,8 @@ export function NowPlaying({
   const { track, state, positionSec, durationSec, shuffle, repeat, error, queue, index } = snapshot;
   // The listener's own queue plays first, then Up Next (the album, playlist or radio).
   const queued = Math.max(0, Math.min(snapshot.queued ?? 0, queue.length - index - 1));
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [drop, setDrop] = useState<{ over: number; side: 'before' | 'after' } | null>(null);
   const upNextFrom = index + 1 + queued;
   const music = useMusic();
   const current = song ?? track;
@@ -359,8 +366,37 @@ export function NowPlaying({
     <span className="np-actions">{likeButton}{loaded && options()}</span>
   ) : null;
 
+  // Upcoming songs can be dragged within and between Queue and Up Next.
+  const dropAt = (event: DragEvent<HTMLLIElement>, position: number) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientY < rect.top + rect.height / 2 ? position : position + 1;
+  };
   const queueRow = (item: (typeof queue)[number], position: number) => (
-    <li key={`${position}:${item.id}`}>
+    <li key={`${position}:${item.id}`} draggable={Boolean(onMoveQueue) && position > index}
+      data-drop={drop?.over === position ? drop.side : undefined}
+      data-dragging={dragFrom === position || undefined}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', item.title);
+        setDragFrom(position);
+      }}
+      onDragOver={(event) => {
+        if (dragFrom === null || position <= index) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const side = dropAt(event, position) === position ? 'before' : 'after';
+        if (drop?.over !== position || drop.side !== side) setDrop({ over: position, side });
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop((value) => (value?.over === position ? null : value));
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (dragFrom !== null && position > index) onMoveQueue?.(dragFrom, dropAt(event, position), position < upNextFrom ? 'queue' : 'upnext');
+        setDragFrom(null); setDrop(null);
+      }}
+      onDragEnd={() => { setDragFrom(null); setDrop(null); }}
+      onContextMenu={(event) => onQueueMenu?.(event, position)}>
       <button type="button" aria-current={position === index ? 'true' : undefined} onClick={() => onJump?.(position)}>
         <span className="queue-art">
           <Artwork url={item.artUrl} icon="music" />

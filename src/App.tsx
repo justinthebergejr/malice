@@ -11,7 +11,7 @@ import { browseMusic } from './core/platform/music';
 import { copyText, musicUrl, openExternal } from './core/platform/links';
 import type { ToolchainStatus } from './core/platform/toolchain';
 import { hasBackend, isTauri, isWeb } from './core/platform/runtime';
-import { musicTrack, type MusicItem } from './core/music/types';
+import { musicTrack, trackItem, type MusicItem } from './core/music/types';
 import type { Track } from './core/library/types';
 import { addToPlaylist, createPlaylist } from './core/platform/accountActions';
 import { usePlayer } from './features/player/usePlayer';
@@ -669,6 +669,28 @@ export default function App() {
     });
   }, [canPlay, chooseCover, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
 
+  // Right-click on a song in the Queue panel: queue actions first, then the song's own menu.
+  const openQueueMenu = useCallback((event: MouseEvent, position: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const queue = player.getSnapshot().queue;
+    const current = player.getSnapshot().index;
+    const track = queue[position];
+    const item = track ? trackItem(track) : null;
+    if (!track) return;
+    const upcoming = position > current;
+    const queueGroup: MenuGroup = [
+      ...(position !== current ? [{ label: 'Play now', icon: 'play' as const, onSelect: () => void player.playQueue(queue, position) }] : []),
+      ...(upcoming && position !== current + 1 ? [{ label: 'Play next', icon: 'queue-next' as const, onSelect: () => player.playNextFrom(position) }] : []),
+      ...(upcoming ? [{ label: 'Remove from queue', icon: 'close' as const, onSelect: () => player.removeUpcoming(position) }] : []),
+    ];
+    const entries = item ? songMenu(item) : null;
+    const groups = [queueGroup, entries?.library ?? [], entries?.navigate ?? [], item ? shareEntries(item) : []]
+      .filter((group) => group.length > 0);
+    if (!groups.length) return;
+    setMenu({ x: event.clientX, y: event.clientY, label: track.title, groups });
+  }, [player, shareEntries, songMenu]);
+
   const currentId = song?.id.startsWith('yt:') ? song.id.slice(3) : null;
   const actions: MusicActions = {
     canPlay, currentId, playing: snapshot.state === 'playing',
@@ -799,6 +821,8 @@ export default function App() {
       onVideoReady={setVideoShown}
       onVideoFailed={(url) => { setVideoShown(null); musicVideo.fail(url); setNotice('Music video unavailable'); }}
       onJump={(index) => void player.playQueue(snapshot.queue, index)}
+      onMoveQueue={(from, to, section) => player.moveUpcoming(from, to, section)}
+      onQueueMenu={openQueueMenu}
       onClearQueue={() => player.clearUpcoming()}
       liked={connected ? rating === 'like' : null}
       onLike={connected && song ? (liked) => toggleLike(song.id, liked) : undefined}

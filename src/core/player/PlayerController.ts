@@ -350,6 +350,42 @@ export class PlayerController {
     return count;
   }
 
+  /**
+   * Move an upcoming song (dragged in the queue). `to` is the position it should end up
+   * before, counted in the current queue. `section` says where it was dropped: `queue`
+   * makes it one of the listener's queued songs (kept right after the current one),
+   * `upnext` makes it part of Up Next.
+   */
+  moveUpcoming(from: number, to: number, section: 'queue' | 'upnext'): void {
+    if (this.disposed || from <= this.index || from >= this.queue.length) return;
+    const queue = [...this.queue];
+    const [track] = queue.splice(from, 1);
+    let at = to > from ? to - 1 : to;
+    this.queue = queue;
+    const queuedEnd = this.index + 1 + this.queuedCount();
+    if (section === 'queue') {
+      this.queuedEntries.add(track);
+      at = Math.min(Math.max(at, this.index + 1), queuedEnd);
+    } else {
+      this.queuedEntries.delete(track);
+      at = Math.min(Math.max(at, queuedEnd), queue.length);
+    }
+    this.queue = [...queue.slice(0, at), track, ...queue.slice(at)];
+    this.emit();
+  }
+
+  /** Take an upcoming song out of the queue. */
+  removeUpcoming(position: number): void {
+    if (this.disposed || position <= this.index || position >= this.queue.length) return;
+    this.queue = this.queue.filter((_, at) => at !== position);
+    this.emit();
+  }
+
+  /** Move an upcoming song to play right after the current one. */
+  playNextFrom(position: number): void {
+    this.moveUpcoming(position, this.index + 1, 'queue');
+  }
+
   /** Drop everything after the current track; what has played and the current song stay. */
   clearUpcoming(): void {
     if (this.disposed || this.index + 1 >= this.queue.length) return;
