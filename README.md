@@ -20,7 +20,7 @@
 
 > [!WARNING]
 > **Malice is a vibe-coded project.** It was built almost entirely with AI coding tools as
-> part of a school project at Plymouth State University. It works well day to day, but
+> part of a school project at my university. It works well day to day, but
 > expect rough edges. I plan to keep it updated, so please
 > [open an issue](../../issues) if something breaks.
 
