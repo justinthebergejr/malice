@@ -1,4 +1,6 @@
-# Day 1 smoke test — results
+# Desktop smoke test results
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 Purpose: prove the four things that can kill the project **before** any feature work,
 and prove them from a **built bundle**, not `tauri dev`. In dev, the frontend is served
@@ -11,7 +13,7 @@ and volume remain on the right. Open **Diagnostics** at the bottom edge for the
 Audio Engine checklist, logs, **Recheck toolchain**, **Seek 80%**, and **Restart**.
 The visualizer's sole header reading is the analyser peak; paused state displays zero.
 Historical instructions below describe earlier labels/layouts; their acceptance
-requirements still apply. See `quiet-desktop-review.md` for the current phase's
+requirements still apply. See `docs/archive/desktop-polish.md` for the current phase's
 palette, resize, and keyboard checklist. Neither platform's native results are implied
 by the new layout or automated tests.
 
@@ -34,7 +36,7 @@ statistics, account connection, or library persistence is claimed.
 - `npm ci`: completed; zero vulnerabilities reported. The machine uses Node 25.7.0,
   which is outside Vitest 5's declared supported engines; prefer Node 22.12+ (22.x)
   or 24.x. CI uses Node 22.
-- Frontend build/lint/tests: see `priority-1-review.md` for current results.
+- Frontend build/lint/tests: see `docs/archive/desktop-ui-review.md` for current results.
 - `cargo test --manifest-path src-tauri/Cargo.toml`: **22 passed, 1 ignored** on Windows
   after setting process-local `RC` to an installed SDK compiler. The initial default
   environment failed to discover `RC.EXE`; no system-wide configuration was changed.
@@ -70,7 +72,7 @@ If the SDK is already installed, set `$env:RC` to its actual `rc.exe` path for t
 PowerShell session. This machine's successful test run used
 `C:\Program Files (x86)\Windows Kits\8.1\bin\x64\rc.exe`; do not hard-code that path in CI.
 
-See `contributing.md` for the branch/PR acceptance gate.
+See `docs/contributing.md` for the branch/PR acceptance gate.
 
 ## What the app in this commit proves
 

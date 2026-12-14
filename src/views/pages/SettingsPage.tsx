@@ -82,7 +82,6 @@ export interface SettingsPageProps {
   phase: AccountPhase; profile: AccountProfile | null; busy: boolean; nativeAvailable: boolean;
   onConnect: () => void; onDisconnect: () => void;
   settings: Settings; onChange: (patch: Partial<Settings>) => void; onRunSetup: () => void;
-  navExpanded: boolean; onNavExpanded: (expanded: boolean) => void;
   toolchainVersion: string | null; onUpdateToolchain: () => void;
   onClearCache: () => Promise<void>;
   appVersion: string | null;
@@ -193,7 +192,7 @@ function LyricsSection({ settings, onChange, nativeAvailable }: SettingsPageProp
   );
 }
 
-function AppearanceSection({ settings, onChange, navExpanded, onNavExpanded, onRunSetup }: SettingsPageProps) {
+function AppearanceSection({ settings, onChange, onRunSetup }: SettingsPageProps) {
   const custom = customPalette(settings.customAccent);
   const accent = settings.colorScheme === 'default' ? ACCENTS[0] : custom.accent;
   const pick = (hex: string) => onChange(hex === ACCENTS[0]
@@ -230,10 +229,6 @@ function AppearanceSection({ settings, onChange, navExpanded, onNavExpanded, onR
         </Row>
       </Group>
       <Group label="Layout">
-        <Row title="Sidebar" hint="Click the m logo to switch.">
-          <Segmented label="Sidebar" value={navExpanded ? 'expanded' : 'compact'} onChange={(value) => onNavExpanded(value === 'expanded')}
-            options={[{ value: 'compact', label: 'Compact' }, { value: 'expanded', label: 'Expanded' }]} />
-        </Row>
         <Row title="UI scale">
           <Segmented label="UI scale" value={String(settings.uiScale)} onChange={(value) => onChange({ uiScale: Number(value) })}
             options={UI_SCALES.map((scale) => ({ value: String(scale), label: `${Math.round(scale * 100)}%` }))} />

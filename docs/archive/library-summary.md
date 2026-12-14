@@ -1,4 +1,6 @@
-# Library UI Implementation - Summary
+# Library UI summary
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 ## ✅ What Was Built
 
@@ -9,7 +11,7 @@ I've successfully implemented a complete **Library view component** for Malice f
 **New Files:**
 - `src/views/Library.tsx` - Main Library component (270 lines)
 - `src/views/Library.test.tsx` - Comprehensive test suite (11 tests)
-- `docs/library-ui-implementation.md` - Full documentation
+- `docs/archive/library-implementation.md` - Full documentation
 
 **Modified Files:**
 - `src/App.css` - Added 400+ lines of styling for all Library views

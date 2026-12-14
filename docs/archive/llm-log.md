@@ -1,5 +1,7 @@
 # LLM bug log
 
+> Historical record. For current guidance, see the [documentation index](../README.md).
+
 Every entry is a defect that was generated, accepted or nearly accepted, how it surfaced,
 and what now prevents it. This is evidence for the "review and debug LLM output" part of
 the grade, not a highlight reel.
@@ -169,7 +171,7 @@ path miscomputes duration for that layout; the complete file parses correctly.
    engine's parse is.
 
 **Regression test:** none automated yet — this needs an engine-level test harness
-(WebDriver). Recorded as a gap in `security-tests.md`; the manual step is the duration
+(WebDriver). Recorded as a gap in `docs/security/testing.md`; the manual step is the duration
 check in the Day 1 matrix.
 
 **Why it matters:** the file, the server, and the client were each individually correct.
@@ -193,11 +195,11 @@ boundary; it is banning it.
 
 **Fix:** two configs. React is banned in all of `core/**`; `@tauri-apps/*` is banned in
 `core/**` except `core/platform/**`. The single exception is recorded in
-`docs/architecture.md` and in the spec, rather than left implicit in the config.
+`docs/archive/desktop-prototype.md` and in the spec, rather than left implicit in the config.
 
 **Regression test:** a temporary `src/core/library/__probe.ts` importing both `react` and
 `@tauri-apps/api/core` produces two errors and exits 1; `npm run lint` passes after it is
-removed. Recorded as S17 in `security-tests.md`.
+removed. Recorded as S17 in `docs/security/testing.md`.
 
 **Why it matters:** a lint rule that fails correct code gets disabled or ignored, and the
 next real violation gets ignored with it.
@@ -433,7 +435,7 @@ ytmusicapi/yt-dlp maintainer documentation, rather than assuming an access token
 be forwarded to the sidecar.
 
 **Response:** documented a capability matrix, policy/playback blocker, native-secret
-storage/state proposal, and owner decision gate in `youtube-account-research.md`.
+storage/state proposal, and owner decision gate in `docs/research/youtube-accounts.md`.
 No credentials were collected and no authentication code was added.
 
 **Verification:** source-based research only. No authenticated or credential-store test
@@ -456,7 +458,7 @@ license, browser isolation, error-redaction and session-storage concerns rather 
 copying upstream security defaults.
 
 **Verification:** source inspection only, with pinned citations in
-`unofficial-music-feasibility.md`. No upstream app was executed, no secrets were
+`docs/research/unofficial-music.md`. No upstream app was executed, no secrets were
 collected, and no authenticated functionality or native acceptance is claimed.
 
 ## 23. Real Music pages broke optimistic parser assumptions

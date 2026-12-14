@@ -50,10 +50,10 @@ The public Music browse prototype has boundary tests for input/cursor/body limit
 result-shelf continuation selection, unavailable/duplicate playlist rows, safe artwork,
 frontend stale-response rejection and queue occurrence selection. Its HTTP commands
 accept no credentials or arbitrary URLs. Live public reads are recorded separately in
-`music-browse-review.md`; they do not validate authenticated endpoints or native audio.
+[the music browse review](../archive/music-browse-review.md); they do not validate authenticated endpoints or native audio.
 
 Account support is still **unimplemented**. Its proposed controls and cross-platform
-acceptance matrix are in [`youtube-account-research.md`](youtube-account-research.md):
+acceptance matrix are in [account research](../research/youtube-accounts.md):
 Desktop PKCE/system browser, callback state/replay checks, native token storage, no
 secret IPC/sidecar exposure, single-flight refresh, disconnect cleanup, provider-policy
 review, and capability-specific labels. These are requirements, **not passing tests**.
@@ -66,7 +66,7 @@ Do not mark account integration secure based on the existing media-server tests.
    when lyrics rendering exists (S4/S11).
 4. No dependency audit in CI yet (`cargo audit`, `npm audit`, `cargo deny`).
 5. The analyser-peak and single-`AudioContext` checks still need a real webview; there is
-   no WebDriver harness yet. Steps are recorded in `day1-smoke-test.md`.
+   no WebDriver harness yet. Steps are recorded in [the desktop smoke tests](../archive/desktop-smoke-tests.md).
 6. `cache_evict` is called once per played track, not on a timer. A long single-track
    session can stay above the cap until the next track starts; the protected playing file
    is never deleted.

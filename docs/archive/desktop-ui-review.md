@@ -1,4 +1,6 @@
-# Priority 1 review
+# Desktop interface review
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 Branch: `phase/priority-1-smoke-baseline`
 
@@ -38,7 +40,7 @@ Branch: `phase/priority-1-smoke-baseline`
 
 ## Acceptance gate
 
-The native checklist in `day1-smoke-test.md` is pending on **both** operating systems.
+The native checklist in `docs/archive/desktop-smoke-tests.md` is pending on **both** operating systems.
 Keep this phase unmerged until automated CI results and actual native checks have been
 reviewed and the user or reviewing agent confirms acceptance. Do not begin the next
 phase on this branch.

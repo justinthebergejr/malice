@@ -44,8 +44,7 @@ it('holds the displayed accent and background until the next cover is ready, ign
   const red = { ...WHITE_PALETTE, accent: '#ff5261', glow: 'data:image/png;base64,AA==', scrubber: '#b53c45', gradient: ['#702231', '#542531', '#863240', '#342429'] };
   await act(async () => first(red));
   const background = shell.querySelector('.shell-ambient');
-  const player = shell.querySelector<HTMLElement>('.player-panel')!;
-  expect(player.style.getPropertyValue('--player-glow')).toContain(red.glow);
+  expect(shell.style.getPropertyValue('--artwork-glow')).toContain(red.glow);
   await act(async () => root.render(<Probe url="https://yt3.googleusercontent.com/second" />));
   const secondSignal = mocks.extract.mock.calls[1][1] as AbortSignal;
   expect(shell.hasAttribute('data-ambient')).toBe(true);
@@ -54,7 +53,7 @@ it('holds the displayed accent and background until the next cover is ready, ign
   expect(shell.style.getPropertyValue('--ambient-1')).toBe(red.gradient[0]);
   await act(async () => root.render(<Probe url="https://yt3.googleusercontent.com/third" />));
   expect(secondSignal.aborted).toBe(true);
-  expect(player.style.getPropertyValue('--player-glow')).toContain(red.glow);
+  expect(shell.style.getPropertyValue('--artwork-glow')).toContain(red.glow);
   expect(shell.style.getPropertyValue('--accent')).toBe(red.accent);
   expect(shell.style.getPropertyValue('--ambient-1')).toBe(red.gradient[0]);
   expect(shell.querySelector('.shell-ambient')).toBe(background);
@@ -64,10 +63,10 @@ it('holds the displayed accent and background until the next cover is ready, ign
   await act(async () => second({ ...WHITE_PALETTE, accent: '#0000ff', gradient: ['#0000ff', '#0000ff', '#0000ff', '#0000ff'] }));
   expect(shell.style.getPropertyValue('--accent')).toBe('#e1c64d');
   expect(shell.style.getPropertyValue('--scrubber-accent')).toBe('#b58a34');
-  expect(player.style.getPropertyValue('--player-glow')).toContain('data:image/png;base64,AQ==');
+  expect(shell.style.getPropertyValue('--artwork-glow')).toContain('data:image/png;base64,AQ==');
   expect(shell.style.getPropertyValue('--ambient-1')).toBe('#706322');
   await act(async () => root.render(<Probe url={null} />));
-  expect(player.style.getPropertyValue('--player-glow')).toBe('');
+  expect(shell.style.getPropertyValue('--artwork-glow')).toBe('');
   expect(shell.hasAttribute('data-ambient')).toBe(false);
   expect(shell.style.getPropertyValue('--accent')).toBe(WHITE_PALETTE.accent);
   expect(shell.style.getPropertyValue('--ambient-1')).not.toBe('#706322');

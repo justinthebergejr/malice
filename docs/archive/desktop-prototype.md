@@ -1,4 +1,6 @@
-# Architecture
+# Original desktop architecture
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 ## The load-bearing decision
 
@@ -118,7 +120,7 @@ macOS, WebGL shaders, OS media keys, output-device switching.
 
 The later product direction prioritizes Music accounts; the original v1 account
 non-goal above is superseded by that direction, not evidence of implemented sign-in.
-See `music-browse-review.md` for the current scope and acceptance gaps.
+See `docs/archive/music-browse-review.md` for the current scope and acceptance gaps.
 
 `features/music/useMusicBrowser` owns ephemeral result/navigation state and stale-request
 guards. `views/MusicBrowser` renders it; `core/platform/music` owns native invocation and

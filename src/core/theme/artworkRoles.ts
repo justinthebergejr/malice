@@ -24,11 +24,26 @@ export function artworkRolesFromPixels(pixels: ArrayLike<number>): ArtworkPalett
     // Beyond vivid, extra chroma should not let a small logo outrank a broad, rich hue.
     return { ...color, share, score: Math.sqrt(share) * Math.min(color.c, 0.16) };
   });
+  // Include paper, sky and white space even when they cannot supply an accent.
+  const exposure = dominant.reduce((sum, color) => sum + color.l * color.share, 0);
+  const lightArtwork = exposure >= 0.67;
+  const paper = dominant.filter(color => color.l >= 0.72 && color.c < 0.055)
+    .sort((a, b) => b.share - a.share)[0];
+  const tones = [0.48, 0.45, 0.35, 0.40];
+  const paleTone = (base: number) => Math.min(0.97, 0.78 + (exposure - 0.72) * 0.45 + base - 0.4);
+
   // Filter highlights by chroma, not a lightness ceiling: bright yellow can be lighter than 0.94.
   // Low-chroma artwork stays neutral; it never inherits Material's cool silver fallback.
   const colorful = dominant.filter(({ l, c, share }) =>
     l >= 0.18 && c >= 0.035 && share >= 0.025 && (c / l >= 0.085 || (l > 0.8 && c >= 0.055 && share >= 0.2)));
-  if (!colorful.length) return { ...MONOCHROME_PALETTE, gradient: [...NEUTRAL_GRADIENT] };
+  if (!colorful.length) {
+    const tint = paper && paper.c >= 0.01 ? paper : undefined;
+    const gradient = tones.map(base => {
+      const l = lightArtwork ? paleTone(base) : base * clamp(exposure / 0.65, 0.35, 1);
+      return cssFromOklch(gamutMapOklch({ l, c: tint?.c ?? 0, h: tint?.h ?? 0 }));
+    });
+    return { ...MONOCHROME_PALETTE, gradient, lightArtwork, neutralArtwork: true };
+  }
 
   colorful.sort((a, b) => b.score - a.score);
   // Score finds the cover's main hue; within that hue the purest well-represented cluster
@@ -61,7 +76,15 @@ export function artworkRolesFromPixels(pixels: ArrayLike<number>): ArtworkPalett
   const ink = ambient.length === 1 && dominant
     .filter(({ l, c, share }) => l < 0.4 && c < 0.035 && share >= 0.05)
     .sort((a, b) => b.share - a.share)[0];
-  const gradient = [0.48, 0.45, 0.35, 0.40].map((base, index) => {
+  const gradient = tones.map((base, index) => {
+    if (lightArtwork) {
+      // Keep broad pale areas visible even when a small vivid detail wins the accent.
+      const usePaper = paper && index < Math.round(paper.share * tones.length);
+      const source = usePaper ? paper : ambient[index % ambient.length];
+      const l = paleTone(base);
+      const c = Math.min(source.c, 0.09) * Math.min(1, source.share * 5);
+      return cssFromOklch(gamutMapOklch({ l, c, h: source.h }));
+    }
     if (ink && index === 2) return cssFromOklch(ink);
     const color = ambient[index % ambient.length];
     // A dark, fully saturated version of pastel yellow reads as olive. Retain the
@@ -76,6 +99,7 @@ export function artworkRolesFromPixels(pixels: ArrayLike<number>): ArtworkPalett
     return cssFromOklch(gamutMapOklch({ l, c, h: color.h }));
   });
   return {
+    lightArtwork,
     accent: primary,
     onAccent: '#0b0c0d',
     accentSoft: hexFromOklch({ l: 0.25, c: 0.065, h: accent.h }),

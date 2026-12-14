@@ -1,5 +1,7 @@
 # Quiet desktop UI review
 
+> Historical record. For current guidance, see the [documentation index](../README.md).
+
 Branch: `phase/quiet-desktop-ui`, from main. No merge without review.
 
 ## Owner revision — warm palette and greeting
@@ -31,7 +33,7 @@ defaults live in `core/theme/tokens.ts`.
   infrastructure, with tests intact. It is not invoked by the current App.
 - Paused/idle/silent visualizer draws a dim continuous baseline. Active rendering stays
   outside React and uses the shared accent; paused peak readout is zero.
-- Added `AGENTS.md` and `design-system.md` as the standing rule for future components.
+- Added `AGENTS.md` and `docs/design-system.md` as the standing rule for future components.
   The visual-design Trello card remains in progress.
 
 ## Automated / preview evidence

@@ -1,5 +1,7 @@
 # YouTube metadata follow-up
 
+> Historical record. For current guidance, see the [documentation index](../README.md).
+
 Branch: `phase/youtube-track-metadata`
 
 This branch builds on `phase/priority-1-smoke-baseline`, which is not yet merged.

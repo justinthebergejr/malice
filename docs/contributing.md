@@ -1,22 +1,20 @@
-# Phase branches and review
+# Contributing to Malice
 
-Each implementation phase gets a separate branch based on the latest accepted `main`.
-Do not implement a phase directly on `main`, and do not combine later phases into the
-current phase's PR.
+Start with the [desktop setup](development/desktop.md). For interface changes, read
+the [interface guide](ui-direction.md) and [design system](design-system.md).
 
-1. Check for existing changes; do not discard somebody else's work.
-2. Create a descriptive branch, e.g. `phase/priority-1-smoke-baseline`.
-3. Implement that phase with tests, documentation, and explicit platform evidence.
-4. Run frontend build, lint, tests, and Rust tests; verify both platform CI jobs.
-5. Open a PR against `main` with the scope, results, known gaps, and manual checklist.
-6. Merge only after the user or reviewing agent confirms the phase is good. An agent
-   must not treat tests it could not run as passing or equate browser preview with
-   real Tauri playback. The current phase requires hands-on acceptance on both OSes.
-7. Start the next phase on a new branch after the previous phase is accepted/merged.
+## Branches and review
 
-Do not auto-merge merely because a PR exists. If publishing/PR tooling is unavailable,
-report the blocker and provide the branch and compare link instead of claiming a PR.
+1. Check the working tree and preserve local edits. Start each independent change on a descriptive branch from the latest accepted `main`.
+2. Keep the implementation, relevant tests and documentation together. Submit separate pull requests for unrelated work.
+3. Run the [local checks](development/desktop.md#verify-a-change) and verify both platform CI jobs.
+4. Open a pull request against `main`. Describe the change, test results, remaining gaps and manual checks. If publishing is blocked, share the branch name, compare link and blocker.
+5. Wait for approval from the user or reviewing agent before merging. Start subsequent work from the accepted result.
 
-Windows and macOS are equal-priority targets. Local-file enhancements are lower
-priority than the planned YouTube Music account path. Read `ui-direction.md` before
-UI work and preserve the smoke-test shell as the incremental product foundation.
+## Platform checks
+
+Windows and macOS have equal priority. Record hands-on results for each platform,
+including any steps that still need testing. Browser preview covers layout. Use the
+desktop app for native playback, window controls and integrations.
+
+For installers and publication, follow the [release checklist](development/releasing.md).

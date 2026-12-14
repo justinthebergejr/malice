@@ -13,6 +13,7 @@
   <a href="#features">Features</a> ·
   <a href="#platforms">Platforms</a> ·
   <a href="#building-from-source">Build</a> ·
+  <a href="docs/README.md">Docs</a> ·
   <a href="#legal">Legal</a>
 </p>
 
@@ -136,10 +137,11 @@ Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/C
 then push a matching tag (for example `v1.0.1`). GitHub Actions builds every installer and
 publishes the release ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
 
-## Project notes
+## Documentation
 
-Development history, design direction and the AI-assistance log live in [`docs/`](docs).
-Start with [`docs/development-notes.md`](docs/development-notes.md) and [`docs/llm-log.md`](docs/llm-log.md).
+Start with the [documentation index](docs/README.md) for desktop setup, self-hosting,
+design, security and release checks. The [project archive](docs/archive/README.md)
+includes earlier reviews and the [AI-assistance log](docs/archive/llm-log.md).
 
 ## Legal
 

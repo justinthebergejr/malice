@@ -60,9 +60,8 @@ export interface Settings {
   eqGains: number[];
   eqPreset: string | null;
   eqOn: boolean;
-  /** Discord "Listening to" status, under this Discord application's ID. */
+  /** Share the current song through Discord Rich Presence. */
   discordRpc: boolean;
-  discordAppId: string;
   /** Last.fm scrobbles and "now playing" (keys and session are in the credential store). */
   lastfm: boolean;
 }
@@ -88,7 +87,6 @@ export const DEFAULT_SETTINGS: Settings = {
   eqPreset: 'Flat',
   eqOn: true,
   discordRpc: false,
-  discordAppId: '',
   lastfm: false,
 };
 
@@ -125,8 +123,6 @@ export function parseSettings(raw: unknown): Settings {
       : value.eqPreset === null ? null : DEFAULT_SETTINGS.eqPreset,
     eqOn: value.eqOn !== false,
     discordRpc: value.discordRpc === true,
-    discordAppId: typeof value.discordAppId === 'string' && /^\d{0,24}$/u.test(value.discordAppId.trim())
-      ? value.discordAppId.trim() : '',
     lastfm: value.lastfm === true,
   };
 }

@@ -1,6 +1,6 @@
 # Fast playback
 
-**Updated:** 2026-12-03 · Branch `phase/youtube-sign-in`. Native runtime is untested.
+These implementation notes describe the December 3, 2026 resolver. See the [architecture guide](architecture.md) for the current entry points.
 
 Before this change, every track waited for yt-dlp to extract the stream **and** download
 the whole file (about 2.8–3.5 s in Diagnostics). Browse/queue playback now goes through

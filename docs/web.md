@@ -7,8 +7,9 @@ with the same command names as the desktop app, as `POST /api/<command>`.
 
 ## Run it on your Mac
 
+Start in the repository root with the [desktop prerequisites](../README.md#building-from-source) installed.
+
 ```sh
-cd ~/Documents/music-project
 npm ci
 npm run build:web        # the app, built for the browser, into dist/
 npm run server           # first run compiles the server (a few minutes)

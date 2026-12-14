@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { setFullscreenWindow, setUiScale } from './core/platform/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -36,7 +36,7 @@ import { AccountButton } from './views/AccountButton';
 import { ContextMenu, type MenuGroup, type MenuRequest, type SongMenu } from './views/ContextMenu';
 import { MusicContext, type MusicActions } from './views/MusicContext';
 import { albumItem, artistItem } from './views/media';
-import { forLightTheme } from './core/theme/tokens';
+import { forDarkTheme, forLightTheme } from './core/theme/tokens';
 import { Diagnostics } from './views/Diagnostics';
 import { ChecklistPanel, EqPanel, LogPanel, SourcePanel, VisualizerPanel } from './views/SmokePanels';
 import { HomePage } from './views/pages/HomePage';
@@ -137,10 +137,10 @@ export default function App() {
     query.addEventListener('change', change);
     return () => query.removeEventListener('change', change);
   }, []);
-  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
   const sampledPalette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
-  // Palettes are tuned for dark panels; light mode darkens the accent so it still reads.
-  const palette = useMemo(() => (lightTheme ? forLightTheme(sampledPalette) : sampledPalette), [lightTheme, sampledPalette]);
+  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
+  const palette = useMemo(() => lightTheme ? forLightTheme(sampledPalette) : forDarkTheme(sampledPalette),
+    [lightTheme, sampledPalette]);
   const rating = useRating(song?.source === 'youtube' ? song.id : null, connected);
   // The Info tab shows the lead artist; read it while the song plays so opening it is instant.
   const leadArtist = song?.artists?.[0]?.id ?? null;
@@ -172,7 +172,7 @@ export default function App() {
     engine.setEqEnabled(settings.eqOn);
   }, [engine, settings.eqGains, settings.eqOn]);
   useEffect(() => { player.setTransitions(settings.crossfadeSec, settings.gapless); }, [player, settings.crossfadeSec, settings.gapless]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = lightTheme ? 'light' : 'dark';
   }, [lightTheme]);
   useEffect(() => { void setUiScale(settings.uiScale).catch(() => undefined); }, [settings.uiScale]);
@@ -356,7 +356,7 @@ export default function App() {
 
   useIntegrations({
     native: desktop, song, playing: snapshot.state === 'playing', positionSec: snapshot.positionSec, durationSec: snapshot.durationSec,
-    discord: settings.discordRpc, discordAppId: settings.discordAppId, lastfm: settings.lastfm,
+    discord: settings.discordRpc, lastfm: settings.lastfm,
   });
 
   // When a song whose video was warmed starts in video mode, go straight to the video's
@@ -746,7 +746,6 @@ export default function App() {
         return <SettingsPage phase={account.phase} profile={account.profile} busy={account.busy} nativeAvailable={native}
           onConnect={() => void account.connect()} onDisconnect={() => void account.disconnect()}
           settings={settings} onChange={changeSettings} onRunSetup={() => changeSettings({ setupDone: false })}
-          navExpanded={navExpanded} onNavExpanded={(value) => { store('malice.nav.expanded', value); setNavExpanded(value); }}
           toolchainVersion={toolchain?.version ?? null} onUpdateToolchain={recheck} appVersion={appVersion}
           onClearCache={async () => {
             await cacheEvict(0, keepPathsForTrack(snapshot.track));

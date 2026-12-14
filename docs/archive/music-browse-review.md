@@ -1,5 +1,7 @@
 # Music browse prototype review
 
+> Historical record. For current guidance, see the [documentation index](../README.md).
+
 **Branch:** `phase/music-browse-prototype`
 
 **Base:** `e36a9f9` on the accepted research branch. The owner explicitly approved
@@ -84,7 +86,7 @@ canvas animation loop.
 
 This is a fit/feature comparison, **not a measured “fastest” or “most reliable” ranking**.
 No candidate has demonstrated full account parity in Malice. Primary evidence and
-pinned source references are in `unofficial-music-feasibility.md`. Additional references:
+pinned source references are in `docs/research/unofficial-music.md`. Additional references:
 
 - [ytmusicapi feature list](https://github.com/sigma67/ytmusicapi#features)
 - [YouTube.js runtime requirements and license](https://github.com/LuanRT/YouTube.js)

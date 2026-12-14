@@ -7,7 +7,7 @@
 //!
 //! The session is saved encrypted (`session_store.rs`) and restored at launch. A hidden
 //! window on the same profile renews it through Google when it expires (`refresh`).
-//! See `docs/youtube-sign-in.md`.
+//! See `docs/development/youtube-sign-in.md`.
 
 use std::fmt;
 use std::sync::{Condvar, Mutex, MutexGuard};
