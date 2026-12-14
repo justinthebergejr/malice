@@ -28,7 +28,6 @@ const open = (url: string) => { void openUrl(url).catch(() => window.open(url, '
 export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
   settings: Settings; onChange: (patch: Partial<Settings>) => void; nativeAvailable: boolean;
 }) {
-  const [appId, setAppId] = useState(settings.discordAppId);
   const [status, setStatus] = useState<LastfmStatus | null>(null);
   const [key, setKey] = useState('');
   const [secret, setSecret] = useState('');
@@ -45,7 +44,6 @@ export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
     setMessage(null);
     work().catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error))).finally(() => setBusy(false));
   };
-  const validId = /^\d{17,24}$/u.test(appId.trim());
 
   return (
     <>
@@ -53,17 +51,8 @@ export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
         <h3>Discord</h3>
         <div className="settings-card">
           <Row title="Show what you're listening to" hint="Your Discord status shows the song, artist and cover while Discord is open.">
-            <Switch label="Discord status" checked={settings.discordRpc} disabled={!nativeAvailable || !settings.discordAppId}
+            <Switch label="Discord status" checked={settings.discordRpc} disabled={!nativeAvailable}
               onChange={(discordRpc) => onChange({ discordRpc })} />
-          </Row>
-          <Row title="Application ID" hint={<>Discord shows your application's name, e.g. "Listening to Malice". Create one (free) at the{' '}
-            <a href="https://discord.com/developers/applications" onClick={(event) => { event.preventDefault(); open('https://discord.com/developers/applications'); }}>Discord Developer Portal</a> and paste its ID.</>}>
-            <div className="settings-inline">
-              <input className="settings-input" inputMode="numeric" placeholder="123456789012345678" value={appId}
-                onChange={(event) => setAppId(event.target.value.replace(/\D/gu, '').slice(0, 24))} aria-label="Discord application ID" />
-              <button type="button" className="button-tonal" disabled={!validId || appId.trim() === settings.discordAppId}
-                onClick={() => onChange({ discordAppId: appId.trim(), discordRpc: true })}>Save</button>
-            </div>
           </Row>
         </div>
       </section>

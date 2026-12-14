@@ -20,9 +20,26 @@ it('falls back to defaults for missing or malformed values', () => {
   expect(getSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
+it.each([0.9, 1, 1.1, 1.25])('restores UI scale %s after a reload', (uiScale) => {
+  updateSettings({ uiScale });
+  resetSettingsForTests();
+  expect(getSettings().uiScale).toBe(uiScale);
+});
+
 it('keeps valid choices and normalizes the custom color', () => {
   const parsed = parseSettings({ setupDone: true, colorScheme: 'artwork', customAccent: '#ABCDEF', motion: 'reduce', playbackRate: 1.5, cacheMb: 4096 });
   expect(parsed).toMatchObject({ setupDone: true, colorScheme: 'artwork', customAccent: '#abcdef', motion: 'reduce', playbackRate: 1.5, cacheMb: 4096 });
+});
+
+it('keeps the Discord opt-in and drops saved application IDs', () => {
+  expect(getSettings().discordRpc).toBe(false);
+  localStorage.setItem('malice.settings', JSON.stringify({ discordRpc: true, discordAppId: '123456789012345678' }));
+  resetSettingsForTests();
+  expect(getSettings().discordRpc).toBe(true);
+  expect(getSettings()).not.toHaveProperty('discordAppId');
+  updateSettings({ discordRpc: false });
+  resetSettingsForTests();
+  expect(getSettings().discordRpc).toBe(false);
 });
 
 it('keeps the lyric source order, drops unknown names and adds new sources at the end', () => {

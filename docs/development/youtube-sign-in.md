@@ -1,12 +1,11 @@
 # YouTube Music sign-in
 
-**Branch:** `phase/youtube-sign-in` (stacked on `phase/music-browse-prototype`)
-**Updated:** 2026-12-03 · **Status:** step 1 implemented. Native runtime is **untested** on Windows and macOS.
+This guide covers desktop session handling. For browser deployment, see [web sign-in](../web.md#sign-in-googlecomdevice).
 
 ## Owner decision (2026-12-03)
 
 The owner accepted a browser-session sign-in like the one in the
-[Zuno review](zuno-signin-review.md). This replaces the earlier "external browser + Desktop
+[Zuno review](../research/zuno-sign-in.md). This replaces the earlier "external browser + Desktop
 PKCE only" boundary. Two guardrails are deliberately relaxed:
 
 - Google's sign-in page runs in an **embedded, isolated** Tauri window.
@@ -19,7 +18,7 @@ Guardrails that still apply: cookies never cross IPC to React; the sign-in page 
 IPC capabilities; no cookie-paste onboarding; account cookies are never passed to yt-dlp
 or the stream resolver; no persistent plaintext credentials.
 
-## Plan
+## Implementation status recorded December 3, 2026
 
 | Step | Scope | Status |
 |---|---|---|
@@ -29,7 +28,7 @@ or the stream resolver; no persistent plaintext credentials.
 | 4 | Silent refresh via a hidden window on the same profile (at launch and on `Sign-in expired`) | **Done, untested** |
 | 5 | Channel / Brand Account selection, remaining library queries | Not started |
 
-## How step 1 works (`src-tauri/src/account.rs`)
+## Sign-in window (`src-tauri/src/account.rs`)
 
 1. `account_sign_in` opens window `youtube-sign-in` at `about:blank` with its own profile:
    `app_local_data_dir/youtube-sign-in` (WebView2/WebKitGTK `data_directory`). On macOS 14+
@@ -79,7 +78,7 @@ sign-in or sign-out). No account name is shown yet. Nothing uses the session yet
 - [ ] Closing the main window during sign-in exits the app.
 - [ ] Diagnostics/logs contain no cookie values.
 
-## Library view (step 3)
+## Library view
 
 - `music.rs` signs requests with `Cookie`, `Authorization: SAPISIDHASH`, `X-Origin` and
   `X-Goog-AuthUser: 0` only when given an `Auth`. Search stays anonymous. Collections send
@@ -94,7 +93,7 @@ sign-in or sign-out). No account name is shown yet. Nothing uses the session yet
 - A dev rebuild restarts the app, and the session is still in memory only (step 2), so
   reconnect after each rebuild.
 
-## Saved session (steps 2 and 4)
+## Saved session and refresh
 
 - `session_store.rs`: `app_local_data_dir/youtube-session.bin` = version byte + 12-byte
   nonce + AES-256-GCM(JSON cookie/SAPISID). The key is a random 32 bytes in the OS
@@ -108,4 +107,4 @@ sign-in or sign-out). No account name is shown yet. Nothing uses the session yet
 
 ## Playback speed
 
-See [fast-playback.md](fast-playback.md).
+See [Playback](playback.md).

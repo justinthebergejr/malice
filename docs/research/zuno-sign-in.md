@@ -115,4 +115,4 @@ the owner accepts that, the proposed slice is:
 If the guardrails stand, account integration remains blocked as before.
 
 **Owner decision (2026-12-03):** proceed with this approach, implemented independently.
-Zuno is a reference for ideas only, and no Zuno code is copied. See [youtube-sign-in.md](youtube-sign-in.md).
+Zuno is a reference for ideas only, and no Zuno code is copied. See [youtube-sign-in.md](../development/youtube-sign-in.md).

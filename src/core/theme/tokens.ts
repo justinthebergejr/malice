@@ -6,7 +6,11 @@ export interface ArtworkPalette {
   scrubber?: string;
   /** Optional cover colors for the shared ambient background, published by AppShell. */
   gradient?: readonly string[];
-  /** Small local copy of the sampled cover for the player glow. */
+  /** The sampled artwork is pale, independent of the selected interface theme. */
+  lightArtwork?: boolean;
+  /** Suppress isolated colored details in the full-window blur of neutral covers. */
+  neutralArtwork?: boolean;
+  /** Shared thumbnail for the blurred artwork layer. */
   glow?: string;
 }
 
@@ -76,6 +80,15 @@ export function customPalette(hex: string): ArtworkPalette {
 }
 
 const LIGHT_SURFACE = '#f7f6f9';
+
+/** Scale pale washes into the dark palette before the shell animates between covers. */
+export function forDarkTheme(palette: ArtworkPalette): ArtworkPalette {
+  if (!palette.lightArtwork || !palette.gradient) return palette;
+  return {
+    ...palette,
+    gradient: palette.gradient.map(color => `color-mix(in oklab, ${color} 56%, black)`),
+  };
+}
 
 /**
  * The same palette for the light theme. Palettes are tuned to stand out on dark panels

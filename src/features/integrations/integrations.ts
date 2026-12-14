@@ -14,8 +14,8 @@ export interface PresenceInfo {
   title: string; artist: string; album: string | null; artUrl: string | null;
   positionSec: number; durationSec: number; playing: boolean;
 }
-export const discordPresence = (appId: string, presence: PresenceInfo | null) =>
-  invoke<void>('discord_presence', { appId, presence });
+export const discordPresence = (presence: PresenceInfo | null) =>
+  invoke<void>('discord_presence', { presence });
 
 export interface ScrobbleInfo { title: string; artist: string; album: string | null; durationSec: number; startedAt: number | null }
 export const lastfmTrack = (scrobble: ScrobbleInfo) => invoke<void>('lastfm_track', { scrobble });

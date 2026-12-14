@@ -154,8 +154,8 @@ async fn music_home(app: tauri::AppHandle, state: State<'_, account::AccountStat
 
 /// Discord "Listening to" status; `None` clears it.
 #[tauri::command]
-async fn discord_presence(app: tauri::AppHandle, app_id: String, presence: Option<integrations::Presence>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<integrations::Discord>().update(&app_id, presence))
+async fn discord_presence(app: tauri::AppHandle, presence: Option<integrations::Presence>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<integrations::Discord>().update(presence))
         .await.map_err(|_| "Discord task failed".to_string())?
 }
 

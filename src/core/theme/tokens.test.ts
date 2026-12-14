@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, customPalette } from './tokens';
+import { contrast, customPalette, forDarkTheme, forLightTheme, MONOCHROME_PALETTE } from './tokens';
+
+it('dims pale artwork only in dark mode and preserves its playback controls', () => {
+  const cover = { ...MONOCHROME_PALETTE, lightArtwork: true, gradient: ['#fff9ed', '#eeeeee'] };
+  const dark = forDarkTheme(cover);
+  expect(dark.accent).toBe(cover.accent);
+  expect(dark.gradient).toEqual(cover.gradient.map(color => expect.stringContaining(color)));
+  expect(dark.gradient).not.toEqual(cover.gradient);
+  expect(forLightTheme(cover).gradient).toEqual(cover.gradient);
+  const charcoal = { ...cover, lightArtwork: false, gradient: ['#292929'] };
+  expect(forDarkTheme(charcoal)).toBe(charcoal);
+});
 
 it('picks readable text on a custom accent and lifts colors too dark for the window', () => {
   for (const hex of ['#ff664d', '#2ec4b6', '#f3eeeb', '#5b8cff', '#ffc145']) {

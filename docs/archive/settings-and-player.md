@@ -1,7 +1,9 @@
-# Phase 4: setup, settings, account actions, compact layout
+# Settings, account actions and the player
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 Branch `phase/4-settings-library`, based on `main` @ `425230a` (which already holds the
-first Phase 4 attempt, PR #11). That attempt's frontend was replaced: see `llm-log.md` §26.
+first Phase 4 attempt, PR #11). That attempt's frontend was replaced: see `docs/archive/llm-log.md` §26.
 The eight summary documents it added at the root and `docs/phase-4-*.md` were removed.
 
 ## Scope
@@ -92,7 +94,7 @@ The eight summary documents it added at the root and `docs/phase-4-*.md` were re
 - Follow is offered on YouTube Music artist pages, not plain YouTube channels.
 - Visual design remains in progress.
 
-## Round 2 (owner's macOS feedback)
+## macOS feedback
 
 | Report | Change |
 |---|---|
@@ -116,17 +118,17 @@ Still not run natively. The macOS video and sync fixes are reasoned from logs an
 bugs, so they need the owner's hands-on check. If a video still fails, run
 `~/Documents/malice-mac.command dev` and send the `[stream]` / `[video]` lines.
 
-## Round 3: macOS stream refusals (resolved)
+## macOS stream refusals
 
 Every song had fallen back to a full yt-dlp download (10–21 s). Root causes, in
-`llm-log.md` #32–#36: yt-dlp picked the TV client when a JS runtime is installed (URLs
+`docs/archive/llm-log.md` #32–#36: yt-dlp picked the TV client when a JS runtime is installed (URLs
 refused our range downloads), and the fast path stamped a web PO token onto app-client URLs.
 Lookups now prefer visionOS, and app clients carry no web token. Owner's macOS log after the
 fix: songs `via fast, playable after` 300–600 ms; music videos 1080p in ~0.5 s. The yt-dlp
 pipe (`stream::start_piped`) stays as the fallback. Videos at least 1000 px tall (cinematic
 1920×1038 crops) count as HD, so they no longer wait for yt-dlp.
 
-## Round 4: playback and polish
+## Playback and interface refinements
 
 | Feedback | Change |
 | --- | --- |
@@ -142,7 +144,7 @@ pipe (`stream::start_piped`) stays as the fallback. Videos at least 1000 px tall
 
 Checks: `tsc`, `eslint` clean; vitest 128 passed; cargo test 103 passed / 10 ignored.
 
-## Round 5: two-card player column
+## Two-card player column
 
 The right column is now two cards in the bento style. The **player card** holds the
 cover, title, Like and "…", scrubber, transport and volume; the artwork/music-video toggle
@@ -156,14 +158,14 @@ the up-next preview; it shows album, release year (from the artist's releases), 
 writers, audio and lyrics source, and About the artist. Lyrics no longer stack over Queue or
 Info: the tabs are one view at a time.
 
-## Round 6: settings overhaul and Immersive mode
+## Settings and immersive mode
 
 Settings has seven sections: Playback (crossfade 0–12 s, gapless, autoplay similar songs,
 speed), Sound (output device → system Sound settings, normalize, equalizer on/off and a
 ten-band Equalizer dialog with presets, saved in settings), Lyrics, Appearance (Dark /
 Light / System, accent from cover art or a color, motion, layout), Immersive (visualizer:
-off, bars, waveform, radial, particles), Integrations (Discord Rich Presence under the
-listener's Discord application ID; Last.fm with the listener's API key and secret, desktop
+off, bars, waveform, radial, particles), Integrations (opt-in Discord Rich Presence under
+Malice's built-in application ID; Last.fm with the listener's API key and secret, desktop
 auth, now playing and scrobbles), Account & about.
 
 - Crossfade and gapless: PlayerController preloads the next song on a second audio

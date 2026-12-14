@@ -1,5 +1,7 @@
 # Library UI Implementation
 
+> Historical record. For current guidance, see the [documentation index](../README.md).
+
 ## Overview
 
 This document describes the Library view implementation for Malice, completed as part of the UI redesign phase. The Library component provides a comprehensive interface for browsing and managing user music libraries, with support for playlists, songs, artists, and albums.
@@ -189,6 +191,6 @@ No new types or data structures were introduced.
 - Component: `src/views/Library.tsx`
 - Tests: `src/views/Library.test.tsx`
 - Styles: `src/App.css` (`.library-*` section)
-- Design: `docs/design-system.md`, `docs/ui-direction.md`
+- Design: `docs/design-system.md`, `docs/archive/original-ui-brief.md`
 - Types: `src/core/library/types.ts`
 - Icons: Updated `src/views/AppShell.tsx` with grid/list icons

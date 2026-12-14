@@ -107,9 +107,27 @@ it('keeps monochrome artwork neutral instead of turning cool shadows or tiny blu
   const palette = vividPaletteFromPixels(cover([
     {rgb:[128,122,118],count:700}, {rgb:[18,20,30],count:280}, {rgb:[30,60,220],count:20},
   ]));
-  expect(palette).toEqual({...MONOCHROME_PALETTE, gradient:[...NEUTRAL_GRADIENT]});
+  expect(palette.lightArtwork).toBe(false);
+  expect(palette.neutralArtwork).toBe(true);
+  for (const color of palette.gradient!) expect(Number(color.split(' ')[1])).toBe(0);
   expect(oklchFromHex(palette.accent).c).toBeLessThan(0.001);
   expect(gradientFromPixels(pixels(255,0,0,0))).toEqual(NEUTRAL_GRADIENT);
+});
+
+it('keeps pale paper bright even with black print or a colorful logo', async () => {
+  const { vividPaletteFromPixels } = await import('./palette');
+  for (const rgb of [[255, 255, 255], [250, 243, 224], [224, 214, 235]] as const) {
+    const palette = vividPaletteFromPixels(cover([
+      { rgb: [...rgb], count: 800 }, { rgb: [20, 20, 20], count: 150 }, { rgb: [210, 40, 50], count: 50 },
+    ]));
+    expect(palette.lightArtwork).toBe(true);
+    for (const blob of palette.gradient!) expect(Number(blob.slice(6).split(' ')[0])).toBeGreaterThan(0.72);
+  }
+  const white = vividPaletteFromPixels(pixels(255, 255, 255));
+  expect(white.lightArtwork).toBe(true);
+  expect(white.neutralArtwork).toBe(true);
+  expect(vividPaletteFromPixels(pixels(45, 145, 85)).neutralArtwork).toBeFalsy();
+  expect(vividPaletteFromPixels(pixels(12, 12, 12)).lightArtwork).toBe(false);
 });
 
 it('preserves actual blue and brown hues and separates primary and scrubber lightness', async () => {
@@ -128,7 +146,7 @@ it('preserves actual blue and brown hues and separates primary and scrubber ligh
   }
 });
 
-it('keeps the pale yellow paper and dark ink of a two-tone cover distinct', async () => {
+it('keeps pale yellow paper bright despite dark print', async () => {
   const { vividPaletteFromPixels } = await import('./palette');
   const palette = vividPaletteFromPixels(cover([
     { rgb: [255, 237, 140], count: 740 }, { rgb: [33, 29, 26], count: 160 },
@@ -144,8 +162,8 @@ it('keeps the pale yellow paper and dark ink of a two-tone cover distinct', asyn
   expect(slider.l).toBeGreaterThan(0.82);
   expect(slider.l).toBeLessThan(primary.l);
   const blobs = palette.gradient!.map((blob) => blob.slice(6, -1).split(' ').map(Number));
-  expect(blobs.some(([l, c]) => l < 0.4 && c < 0.035)).toBe(true);
-  expect(blobs.some(([l, c]) => l > 0.55 && c > 0.04 && c < 0.09)).toBe(true);
+  expect(blobs.every(([l]) => l > 0.72)).toBe(true);
+  expect(blobs.some(([l, c]) => l > 0.72 && c > 0.04 && c <= 0.09)).toBe(true);
 });
 
 it('retains bright pastels above the old white-highlight cutoff', async () => {

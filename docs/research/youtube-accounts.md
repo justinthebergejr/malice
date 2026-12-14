@@ -8,7 +8,7 @@
 
 **Owner follow-up:** selected further unofficial Music feasibility research, not the
 official metadata-only proof below. See
-[unofficial Music feasibility](unofficial-music-feasibility.md) for source-inspected
+[unofficial Music feasibility](unofficial-music.md) for source-inspected
 clients and the revised next-step recommendation. Implementation is still gated.
 
 This phase changes documentation only. No sign-in, credential storage, account API,

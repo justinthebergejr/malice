@@ -1,4 +1,6 @@
-# Malice Library UI - Phase Implementation
+# Library UI overview
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 ## Overview
 

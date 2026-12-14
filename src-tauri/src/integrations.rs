@@ -1,7 +1,6 @@
 //! Discord Rich Presence and Last.fm.
 //!
-//! Discord: the local IPC socket of a running Discord client, under a Discord application
-//! ID the listener supplies (its name is what Discord shows as "Listening to …").
+//! Discord: the local IPC socket of a running Discord client, under Malice's application ID.
 //! Last.fm: the desktop auth flow (token → the listener approves on last.fm → session),
 //! "now playing" and scrobbles. The API key, shared secret and session key live in the
 //! OS credential store, never in settings files.
@@ -12,6 +11,7 @@ use std::sync::Mutex;
 
 const KEYRING_SERVICE: &str = "com.malice.player";
 const LASTFM_API: &str = "https://ws.audioscrobbler.com/2.0/";
+const DISCORD_APP_ID: &str = "1579731590802579508";
 
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -27,7 +27,7 @@ pub struct Presence {
 
 #[derive(Default)]
 pub struct Discord {
-    client: Mutex<Option<(String, DiscordIpcClient)>>,
+    client: Mutex<Option<DiscordIpcClient>>,
 }
 
 fn clip(text: &str, max: usize) -> String {
@@ -41,23 +41,17 @@ fn clip(text: &str, max: usize) -> String {
 impl Discord {
     /// Show the song (or clear it with `None`). Connects on first use and after Discord
     /// restarts; any failure just leaves presence off until the next update.
-    pub fn update(&self, app_id: &str, presence: Option<Presence>) -> Result<(), String> {
-        let valid_id = !app_id.is_empty() && app_id.len() <= 24 && app_id.bytes().all(|b| b.is_ascii_digit());
+    pub fn update(&self, presence: Option<Presence>) -> Result<(), String> {
         let mut slot = self.client.lock().map_err(|_| "Discord unavailable")?;
-        if !valid_id || presence.is_none() {
-            if let Some((_, client)) = slot.as_mut() { let _ = client.clear_activity(); }
-            if !valid_id { if let Some((_, mut client)) = slot.take() { let _ = client.close(); } }
+        let Some(presence) = presence else {
+            if let Some(client) = slot.as_mut() { let _ = client.clear_activity(); }
             return Ok(());
-        }
-        if slot.as_ref().is_some_and(|(id, _)| id != app_id) {
-            if let Some((_, mut client)) = slot.take() { let _ = client.close(); }
-        }
+        };
         if slot.is_none() {
-            let mut client = DiscordIpcClient::new(app_id);
+            let mut client = DiscordIpcClient::new(DISCORD_APP_ID);
             client.connect().map_err(|e| format!("Discord is not running ({e})"))?;
-            *slot = Some((app_id.to_owned(), client));
+            *slot = Some(client);
         }
-        let presence = presence.expect("checked above");
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
         let title = clip(&presence.title, 128);
         let artist = clip(&presence.artist, 128);
@@ -78,7 +72,7 @@ impl Discord {
             let end = start + (presence.duration_sec * 1000.0) as i64;
             payload = payload.timestamps(activity::Timestamps::new().start(start).end(end));
         }
-        let client = &mut slot.as_mut().expect("connected above").1;
+        let client = slot.as_mut().expect("connected above");
         if client.set_activity(payload.clone()).is_err() {
             // Discord restarted: reconnect once.
             client.reconnect().map_err(|e| format!("Discord connection lost ({e})"))?;

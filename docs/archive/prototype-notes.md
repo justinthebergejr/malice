@@ -1,4 +1,6 @@
-# Malice
+# Prototype development notes
+
+> Historical record. For current guidance, see the [documentation index](../README.md).
 
 A desktop music player for Windows and macOS, both equal-priority targets: local files plus
 streamed audio resolved from YouTube Music, a 10-band EQ, a real-time visualizer, and —
@@ -7,7 +9,7 @@ in progress — album-art theming and synced lyrics.
 Built for a cybersecurity course project with heavy LLM assistance. The graded parts are the
 working demo, the write-up, and the evidence that LLM output was specified, reviewed,
 tested, and hardened rather than accepted. That evidence lives in
-[`docs/llm-log.md`](llm-log.md).
+[`docs/archive/llm-log.md`](llm-log.md).
 
 > **Status: Music browse prototype.** The playback and data spine is implemented and verified at the code
 > level. Windows and macOS are equally important; hands-on acceptance remains incomplete. The UI
@@ -15,11 +17,11 @@ tested, and hardened rather than accepted. That evidence lives in
 
 ## Product direction for contributors and LLMs
 
-Start with [`docs/handoff.md`](handoff.md) for the current branch, owner decisions,
+Start with [`docs/archive/handoff-2026-12-07.md`](handoff-2026-12-07.md) for the current branch, owner decisions,
 acceptance evidence and next-session stopping point.
 
-Read [`docs/ui-direction.md`](ui-direction.md) before implementing UI features.
-Follow [`docs/design-system.md`](design-system.md) for all new UI: warm grays,
+Read [`docs/archive/original-ui-brief.md`](original-ui-brief.md) before implementing UI features.
+Follow [`docs/design-system.md`](../design-system.md) for all new UI: warm grays,
 coral/orange-red accents, a local-time greeting, hairline borders, and short functional
 module labels. Keep the compact toolbar and bottom Diagnostics, without taglines,
 roadmap paragraphs, or prototype badges. The left rail and **right-side Now Playing
@@ -27,18 +29,18 @@ panel** remain. Automatic album-art theming is inactive; coral is the app defaul
 Both platforms must be included in feature acceptance and release verification.
 The smoke-test screen now uses this shared frame as the baseline for incremental UI
 development. Each phase uses a separate branch and PR to `main`; see
-[`docs/contributing.md`](contributing.md) for the review/merge gate.
+[`docs/contributing.md`](../contributing.md) for the review/merge gate.
 Visual design remains **in progress**, including after this refinement.
 
 **Source priority:** the intended experience supports either a local library with
 playlists or signing into YouTube Music. YouTube Music account integration is a
 priority; local-file enhancements are lower priority. Sign-in/account library access
 is **not implemented** by the current yt-dlp resolver. The
-[`account research`](youtube-account-research.md) compares official Desktop OAuth
+[`account research`](../research/youtube-accounts.md) compares official Desktop OAuth
 and unofficial Music clients, records feature limits, connection states, and native
 credential-storage requirements. Account metadata access and authenticated playback
 are separate problems; implementation awaits an explicit route/scope decision.
-The owners selected [further unofficial Music feasibility research](unofficial-music-feasibility.md).
+The owners selected [further unofficial Music feasibility research](../research/unofficial-music.md).
 Source inspection identifies a Rust InnerTube adapter plus the existing player as the
 leading architecture; usable sign-in and both-platform verification remain unproven.
 The [browse prototype](music-browse-review.md) now adds credential-free Music
@@ -79,7 +81,7 @@ a Google account or establish access to a user's saved Music library.
 
 Day 1 acceptance still holds: a resolved track plays through the loopback server, a 3:11
 track reads 3:11, the analyser peak is non-zero, and exactly one `AudioContext` exists.
-See [`docs/day1-smoke-test.md`](day1-smoke-test.md).
+See [`docs/archive/desktop-smoke-tests.md`](desktop-smoke-tests.md).
 
 ## Requirements
 
@@ -107,7 +109,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## Web version
 
 `npm run build:web && npm run server`, then open http://127.0.0.1:8787. The same app in a
-browser, with the Rust side running in `server/`. Setup, sign-in and limits: [docs/web.md](web.md).
+browser, with the Rust side running in `server/`. Setup, sign-in and limits: [docs/web.md](../web.md).
 
 ## Verify it works
 
@@ -120,7 +122,7 @@ Open the app and work down the checklist panel:
 4. Paste `https://www.youtube.com/watch?v=dQw4w9WgXcQ` → **Resolve** → playback starts.
 5. **Seek → 80%** → expect well under 500 ms.
 
-Day 2 adds three checks that need a real webview (K/L/M in `docs/day1-smoke-test.md`):
+Day 2 adds three checks that need a real webview (K/L/M in `docs/archive/desktop-smoke-tests.md`):
 
 - a 3:11 track still reads 3:11;
 - the analyser peak is non-zero while playing;
@@ -145,16 +147,16 @@ The concept-aligned smoke-test frame is implemented. Frontend build/lint and all
 35 Vitest tests pass; Windows Rust tests pass (22, with 1 network test ignored) after
 supplying the installed SDK resource compiler through `RC`. Native playback acceptance
 is still pending on **both** operating systems. See
-[`docs/priority-1-review.md`](priority-1-review.md) and the updated
-[`smoke-test checklist`](day1-smoke-test.md).
+[`docs/archive/desktop-ui-review.md`](desktop-ui-review.md) and the updated
+[`smoke-test checklist`](desktop-smoke-tests.md).
 Windows MSI and NSIS installers build successfully; installation/launch/audio results
 are not yet claimed.
 
-Metadata follow-up: [`docs/youtube-metadata-review.md`](youtube-metadata-review.md)
+Metadata follow-up: [`docs/archive/youtube-metadata-review.md`](youtube-metadata-review.md)
 records artist/album/artwork extraction, live metadata checks, tests, branch dependency,
 and the remaining native acceptance checks.
 
-Quiet desktop refinement: [`docs/quiet-desktop-review.md`](quiet-desktop-review.md)
+Quiet desktop refinement: [`docs/archive/desktop-polish.md`](desktop-polish.md)
 records the compact toolbar, bottom Diagnostics, restored coral palette/greeting, and
 remaining cross-platform checks. Visible labels are deliberately functional; feature
 limitations belong in these documents, not explanatory UI cards.
@@ -197,8 +199,8 @@ whenever the two disagree by more than 5%.
 to the engine once; React only renders snapshots. Nothing in a component can create an
 `AudioContext`, and track changes never rebuild the graph.
 
-More: [`docs/architecture.md`](architecture.md) ·
-[`specs/`](specs/).
+More: [`docs/archive/desktop-prototype.md`](desktop-prototype.md) ·
+[`specs/`](../../specs/).
 
 ## Security
 
@@ -217,8 +219,8 @@ opens a local port. Those are the threat model, not footnotes.
 - Currently no account, cookies, or telemetry. Planned YouTube Music sign-in requires
   a separate authentication and secure credential-storage review before implementation.
 
-Checklist and current status: [`docs/security-tests.md`](security-tests.md).
-Threat model: [`docs/threat-model.md`](threat-model.md).
+Checklist and current status: [`docs/security/testing.md`](../security/testing.md).
+Threat model: [`docs/security/threat-model.md`](../security/threat-model.md).
 
 ## Honest limits
 
@@ -274,7 +276,7 @@ Tempo data from [GetSongBPM](https://getsongbpm.com).
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT — see [`LICENSE`](../../LICENSE).
 
 Third-party terms: `yt-dlp` is Unlicense; Tauri, React, and Vite are MIT/Apache-2.0.
 Google Material Color Utilities is Apache-2.0; its palette infrastructure is retained
@@ -284,7 +286,7 @@ a separate executable with a source offer.
 
 ## Working with an LLM
 
-Every module was written against a spec in [`specs/`](specs/) before code, one module per
+Every module was written against a spec in [`specs/`](../../specs/) before code, one module per
 prompt, with tests required alongside. Defects that the model introduced — or that I
 introduced while fixing its output — are recorded with how they were found and the
-regression test that now prevents them, in [`docs/llm-log.md`](llm-log.md).
+regression test that now prevents them, in [`docs/archive/llm-log.md`](llm-log.md).

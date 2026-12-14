@@ -51,39 +51,34 @@ Primary control tokens live on the shared shell:
 Only `features/theme/useAppPalette.ts` picks the accent, and only `AppShell` (and the
 setup screen) write it as CSS variables. Text and hairlines stay neutral across schemes. Hover states use `var(--accent)` with a brightness filter, never a literal coral.
 
-Default and Custom Color retain their solid charcoal surfaces. **Cover Art Inspired**
-uses a near-black `--window` (`#060708`) and four heavily blurred radial blobs, using at
-most three characteristic artwork hues. Blobs use OKLCH L 0.35–0.48 and keep each
-color's saturation (chroma relative to lightness) with a modest lift (×1.35, less for pale
-colors), capped at C 0.18. Never a chroma floor: beige, skin and khaki covers stay muted
-browns instead of turning saturated orange or olive. On single-hue covers with prominent
-dark ink, one blob keeps that dark tone. Each blob spans 84% of the width and
-85% of the height, with a broad center and 82% opacity. A static
-2.5% monochrome grain layer prevents banding. The shared `AmbientBackground` fills the
-client, compact player sheet, theater and fullscreen. In theater, fade the covered
-panels so the same animated background continues uninterrupted from the toolbar
-and rail to the window edges. Main feed, rail and player cards
-use rgba(18,18,22,0.32), backdrop blur(40px) saturate(180%), a white/12% hairline and
-a white/9% inset top highlight. Headings use white and secondary text uses 72% white.
-The top player card also clips a 30% opacity, 56px blurred copy of the same 64px sample
-behind its content, fading toward the controls. Only the background is filtered.
-Menus retain dark, readable surfaces.
-Only `useAppPalette` → AppShell publishes the palette's CSS variables. Missing or unreadable
-art resets to neutral; pending art holds the current colors. Controls and ambient colors
-share a 1.2-second transition. Motion follows the listener's setting and the OS reduced-motion
-preference, independently of the audio/canvas loop. Play/pause and seek/volume use the
-shared accent in every view. Secondary buttons, dropdowns, speaker icons, and transport
-utilities use 70% white with neutral hover and pressed states. The Malice logo, active navigation
-icon, selected filter, play/pause buttons and filled progress bars carry the artwork
-color. Dropdown portals stay inside the themed shell. Preserve focus indicators, danger
-colors and readable text. Inactive lyrics stay sharp, with text opacity for emphasis.
+### Background and glass
 
-Seek/volume rails are 6px with neutral 16px thumbs and a dark separating ring. Primary fills
-use the extracted accent hue with dark icons/text. Lift darker colors to OKLCH L 0.82
-and keep brighter colors at their original lightness and chroma. Scrubbers use the
-same hue at L 0.69 via `--scrubber-accent` and brighten with light covers. Gamut mapping reduces chroma at fixed hue
-and lightness instead of clipping channels. Default and Custom
-Color retain their existing control treatment.
+Dark, Light and System control the foreground and surfaces. Default and Custom Color
+use solid surfaces. Cover Art Inspired adds four animated gradients, a shared blurred
+thumbnail and a subtle grain layer. The same background fills the desktop shell,
+compact player sheet, theater and fullscreen.
+
+Measure the brightness of the entire cover, including white space. A pale cover
+keeps its paper or pastel tint in Light Mode. Dark Mode mixes those washes with
+black before animating them. For neutral covers, remove color from the thumbnail
+blur so small details cannot tint the entire window. The gradient can still carry
+a warm paper tone.
+
+Use the shared glass tokens for navigation, the main workspace and player cards.
+Fade the desktop player cards individually during theater transitions so their
+backdrop filters keep sampling the artwork. Keep the floating playback bar legible
+over the lyrics. Use neutral utility icons and reserve the accent for primary
+playback, selected filters, the active navigation icon and the Malice logo.
+
+### Controls and motion
+
+Animate the accent and background colors together over 1.2 seconds. Honor reduced
+motion. Keep menu portals inside the themed shell, preserve keyboard focus indicators
+and use opacity to de-emphasize inactive lyrics.
+
+Artwork-inspired seek and volume rails are 6px high with 16px thumbs. The main
+player uses the scrubber color for the fill. The immersive bar uses the accent
+for its fills and thumbs. Check both against the glass in each appearance mode.
 
 ## Artwork palette pipeline
 

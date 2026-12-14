@@ -91,8 +91,6 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* ---- Shell ---------------------------------------------------------------------- */
-/* Registered as lengths so the columns (and the theater's left edge) animate instead of jumping. */
-@property --nav-col { syntax: '<length>'; inherits: true; initial-value: 0px; }
 /* Registered as colors so a scheme change, or a new cover under Cover Art Inspired, fades. */
 @property --accent { syntax: '<color>'; inherits: true; initial-value: #ff664d; }
 @property --on-accent { syntax: '<color>'; inherits: true; initial-value: #20120e; }
@@ -102,24 +100,24 @@ h1, h2, h3, p { margin: 0; }
 @property --ambient-2 { syntax: '<color>'; inherits: true; initial-value: #090909; }
 @property --ambient-3 { syntax: '<color>'; inherits: true; initial-value: #161616; }
 @property --ambient-4 { syntax: '<color>'; inherits: true; initial-value: #060708; }
-@property --player-col { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .product-shell {
   /* Follows whichever accent the color scheme picked. */
   --accent-row: color-mix(in srgb, var(--accent) 13%, var(--bg));
   --theme-fade: 1200ms;
   isolation: isolate;
   background: var(--window);
+  /* Resolve track and card lengths at the same zoom, including in WebKit. */
   --nav-col: var(--rail-w);
   --player-col: var(--player-w);
   display: grid;
   grid-template-columns: var(--nav-col) minmax(0, 1fr) var(--player-col);
   grid-template-rows: var(--title-h) minmax(0, 1fr);
   column-gap: var(--gap);
-  height: 100vh;
-  height: 100dvh;
+  /* The root already fills the viewport and accounts for browser CSS zoom. */
+  height: 100%;
   padding: 0 var(--gap) var(--gap);
   overflow: hidden;
-  transition: --nav-col 260ms cubic-bezier(0.2, 0.8, 0.2, 1), --player-col 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+  transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     --accent var(--theme-fade) ease, --on-accent var(--theme-fade) ease, --accent-soft var(--theme-fade) ease,
     --scrubber-accent var(--theme-fade) ease,
     --ambient-1 var(--theme-fade) ease, --ambient-2 var(--theme-fade) ease,
@@ -304,13 +302,7 @@ h1, h2, h3, p { margin: 0; }
   min-height: 48px;
   margin-bottom: 14px;
 }
-/*
- * macOS: the native traffic lights sit at the start of the title bar, placed by
- * trafficLightPosition (x 13, y 30): measured on macOS, y 36 put their centers 32pt down, so y 30 centers them in the 52pt bar. They don't
- * zoom with the page, so the bar's height and the room kept for them are divided by the UI
- * scale to stay in step. Elsewhere the window buttons are on the right and the bar starts
- * at the left edge.
- */
+/* Keep the native traffic lights aligned across webview zoom levels. */
 .product-shell[data-mac] { --title-h: calc(52px / var(--ui-scale, 1)); }
 .product-shell[data-mac] .title-bar,
 .product-shell[data-mac][data-layout='compact'] .title-bar { padding-left: calc(72px / var(--ui-scale, 1)); }
@@ -1060,6 +1052,7 @@ h1, h2, h3, p { margin: 0; }
 /* Expanded music video: theater (inside window below title bar) & OS fullscreen */
 .video-theater {
   position: fixed;
+  transition: left 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Same left edge as the title bar and search, so the sidebar logo stays uncovered. */
   inset: var(--title-h) 0 0 calc(var(--nav-col, 0px) + var(--gap));
   z-index: 900;
@@ -1092,12 +1085,17 @@ h1, h2, h3, p { margin: 0; }
 }
 /* Theater looks through to the existing window gradient. Keep the underlying panels
    mounted so the artwork can still animate back to its original position. */
-.product-shell[data-ambient] > :is(.workspace, .player-panel, .mini-player, .tab-bar) {
+/* Fading the desktop column creates a temporary backdrop root. Fade its glass
+   surfaces directly so they sample the same artwork throughout the transition. */
+.product-shell[data-ambient] > :is(.workspace, .mini-player, .tab-bar),
+.product-shell[data-ambient][data-layout='compact'] > .player-panel,
+.product-shell[data-ambient]:not([data-layout='compact']) > .player-panel :is(.np-player, .np-context, .now-playing-mini) {
+  opacity: var(--panel-opacity, 1);
   transition: opacity 380ms ease;
 }
 .product-shell[data-ambient]:has(> .video-theater[data-mode='theater']:not([data-leaving]))
   > :is(.workspace, .player-panel, .mini-player, .tab-bar) {
-  opacity: 0;
+  --panel-opacity: 0;
   pointer-events: none;
 }
 .product-shell[data-ambient] .video-theater[data-mode='theater'] :is(.vt-scrim, .vt-stage) {
@@ -1474,6 +1472,10 @@ h1, h2, h3, p { margin: 0; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .avatar-initial { font-weight: 700; font-size: 15px; color: var(--accent); }
+/* The title bar stays interactive above windowed theater (900), below fullscreen (1000). */
+.product-shell:has(> .video-theater[data-mode='theater']) .account-popover {
+  z-index: 901;
+}
 .account-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -2146,7 +2148,7 @@ h1, h2, h3, p { margin: 0; }
 .color-field input::-webkit-color-swatch { border: 0; border-radius: 6px; }
 
 /* ---- First-run setup ----------------------------------------------------------------- */
-.setup { transition: --accent 600ms ease, --on-accent 600ms ease, --accent-soft 600ms ease; --accent-row: color-mix(in srgb, var(--accent) 13%, var(--bg)); display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--window); }
+.setup { transition: --accent 600ms ease, --on-accent 600ms ease, --accent-soft 600ms ease; --accent-row: color-mix(in srgb, var(--accent) 13%, var(--bg)); display: flex; flex-direction: column; height: 100%; background: var(--window); }
 .setup-bar { display: flex; justify-content: flex-end; align-items: center; flex: none; height: var(--title-h); padding: 0 var(--gap); }
 .setup-main { flex: 1; display: grid; place-items: center; min-height: 0; overflow-y: auto; padding: 0 24px 48px; }
 .setup-main { background: radial-gradient(ellipse 70% 60% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
@@ -2328,7 +2330,8 @@ h1, h2, h3, p { margin: 0; }
 .product-shell[data-layout='compact'] .vt-cover[data-layout='split'] { transform-origin: top center; }
 
 /* ---- Settings: section nav + grouped rows -------------------------------------------- */
-.settings-page { display: grid; grid-template-columns: 250px minmax(0, 920px); gap: 32px; align-items: start; }
+.workspace:has(.settings-page) { container: settings / inline-size; }
+.settings-page { display: grid; grid-template-columns: clamp(178px, 28cqw, 250px) minmax(0, 920px); gap: clamp(16px, 3.5cqw, 32px); align-items: start; }
 .settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 4px; }
 .settings-nav h1 { margin: 0 0 18px; font-family: var(--heading); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
 .settings-nav button {
@@ -2356,8 +2359,9 @@ h1, h2, h3, p { margin: 0; }
 .settings-group > h3 { padding-left: 4px; color: var(--text-soft); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .settings-card { display: flex; flex-direction: column; border-radius: 12px; background: var(--surface); overflow: hidden; }
 .settings-card > * + * { border-top: 1px solid var(--hairline); }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px; padding: 12px 20px; }
+.settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px; padding: 12px 20px; }
 .settings-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.settings-row > .settings-row-text { flex-basis: 154px; overflow-wrap: anywhere; }
 .settings-row-text > span, .settings-row-text > label { color: var(--text); font-size: 15px; font-weight: 600; }
 .settings-row-text > small { color: var(--muted); font-size: 13px; }
 .settings-row .button-tonal, .settings-row .button-accent { height: 38px; padding: 0 16px; font-size: 14px; flex: none; }
@@ -2377,7 +2381,7 @@ h1, h2, h3, p { margin: 0; }
 .swatch-custom { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
   border: 1.5px dashed rgb(var(--ink) / 0.302); color: var(--muted); cursor: pointer; }
 .swatch-custom[data-on] { border-style: solid; border-color: #fff; background: var(--accent); color: var(--on-accent); }
-.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.swatch-custom input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .swatch-custom .icon { width: 16px; height: 16px; }
 .switch { display: inline-flex; align-items: center; flex: none; cursor: pointer; }
 .switch input {
@@ -2417,7 +2421,14 @@ h1, h2, h3, p { margin: 0; }
 .sync-badge { margin-left: 10px; padding: 1px 8px; border-radius: 6px; background: var(--accent-row); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 700; vertical-align: 2px; }
 .token-row .token-input { display: flex; gap: 8px; flex: 0 1 380px; }
 .token-input input { flex: 1; }
-@media (max-width: 980px) {
+@container settings (max-width: 800px) {
+  .settings-page { padding-inline: 18px; gap: 18px; }
+  .settings-nav button { gap: 8px; padding-inline: 10px; }
+  .settings-row { padding-inline: 14px; gap: 12px; }
+  .settings-row .segmented button { padding-inline: 10px; }
+  .swatch-row { gap: 8px; }
+}
+@container settings (max-width: 680px) {
   .settings-page { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
   .settings-nav h1 { width: 100%; margin-bottom: 6px; }
@@ -2514,22 +2525,28 @@ h1, h2, h3, p { margin: 0; }
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-highlight), 0 12px 32px #0003;
 }
-/* The player isolates and clips this decoration behind the controls and artwork. */
-.product-shell[data-ambient] .np-player::before {
+/* One blurred thumbnail across the shell, compact sheet and fullscreen player. */
+.product-shell[data-ambient] .ambient-background::before {
   content: '';
   position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  /*
-   * Sized to the whole player column, not the card, so folding the card for Queue, Lyrics
-   * or Info only uncovers or covers it: it never re-blurs, rescales or shifts its fade.
-   */
-  inset: 0 0 auto;
-  height: 100cqh;
-  background: var(--player-glow, none) center / cover no-repeat;
-  filter: blur(56px);
-  opacity: 0.3;
-  mask-image: linear-gradient(#000 35%, #0005 100%);
+  inset: -15%;
+  z-index: 1;
+  background: var(--artwork-glow, none) center / cover no-repeat;
+  filter: blur(80px);
+  opacity: 0.14;
+}
+:root[data-theme='light'] .product-shell[data-light-artwork] .ambient-background::before { opacity: 0.26; }
+.product-shell[data-neutral-artwork] .ambient-background::before {
+  /* Keep the thumbnail's shading. The gradient already carries any paper tint. */
+  filter: grayscale(1) blur(80px);
+}
+:root[data-theme='dark'] .product-shell[data-neutral-artwork] {
+  --glass: rgba(19, 19, 19, 0.32);
+}
+:root[data-theme='dark'] .product-shell[data-light-artwork] {
+  --window: color-mix(in oklab, var(--ambient-2) 54%, #070707);
+  --muted: rgba(255, 255, 255, 0.82);
+  --utility-ink: rgba(255, 255, 255, 0.8);
 }
 /* Nested cards already sit on the blurred workspace. */
 .product-shell[data-ambient] :is(.continue-card, .settings-card, .about-card) {
@@ -2621,7 +2638,7 @@ h1, h2, h3, p { margin: 0; }
 /* ---- Settings: inputs and equalizer ------------------------------------------------- */
 .settings-row > .switch + .button-tonal { margin-left: 4px; }
 .settings-inline { display: flex; align-items: center; gap: 8px; flex: none; }
-.settings-inline-stack { flex-wrap: wrap; justify-content: flex-end; max-width: 380px; }
+.settings-inline-stack { flex-wrap: wrap; justify-content: flex-end; max-width: min(380px, 100%); }
 .settings-input {
   width: 210px; height: 38px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 9px;
   color: var(--text); background: var(--surface-2); font-size: 14px; font-variant-numeric: tabular-nums;
@@ -2647,6 +2664,15 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---- Immersive mode (theater for a song, no video) --------------------------------- */
 .vt-stage[data-immersive] .vt-cover { z-index: 1; top: 45%; box-shadow: 0 30px 80px #000c, 0 0 0 1px #ffffff14; }
+.video-theater[data-mode='theater'][data-leaving] .vt-stage[data-immersive] .vt-cover {
+  transition: box-shadow 320ms ease, opacity 320ms ease;
+  box-shadow: none;
+}
+.video-theater[data-leaving] .vt-stage.vt-flying .vt-caption {
+  animation: none;
+  transition: opacity 160ms ease;
+  opacity: 0;
+}
 .vt-stage[data-immersive] .vt-lyrics { z-index: 1; }
 .vt-caption {
   position: absolute;
@@ -2714,6 +2740,52 @@ h1, h2, h3, p { margin: 0; }
   --surface-2: #f0eff3;
   --surface-hover: #e6e4ea;
 }
+/* Pale artwork already has light gradients. Keep its colors visible through the glass. */
+:root[data-theme='light'] .product-shell[data-ambient][data-light-artwork] {
+  --window: color-mix(in srgb, var(--ambient-2) 65%, white);
+  --glass: rgba(255, 255, 255, 0.3);
+  --muted: rgba(20, 18, 24, 0.78);
+  --utility-ink: rgba(20, 18, 24, 0.8);
+}
+.product-shell[data-light-artwork] .vt-stage[data-immersive] :is(.vt-caption, .vt-head-text) h2 {
+  color: var(--text);
+  text-shadow: none;
+}
+.product-shell[data-light-artwork] .vt-stage[data-immersive] :is(.vt-caption, .vt-head-text) p {
+  color: var(--muted);
+}
+.product-shell[data-light-artwork] .vt-lyrics .lyrics {
+  --lit: var(--text);
+  --dim: rgb(var(--ink) / 0.58);
+}
+.product-shell[data-light-artwork] .vt-lyrics .lyrics[data-sync='none'] .lyric-line {
+  color: var(--text);
+}
+.product-shell[data-light-artwork] .vt-lyrics .lyric-line:not([data-state='active']):hover {
+  --dim: var(--muted);
+}
+.product-shell[data-ambient] .video-theater .vt-stage[data-immersive] > .vt-controls {
+  background: color-mix(in srgb, var(--glass) 75%, var(--ambient-2));
+  color: var(--text);
+  -webkit-backdrop-filter: blur(32px) saturate(1.1);
+  backdrop-filter: blur(32px) saturate(1.1);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-highlight), 0 8px 24px #0003;
+}
+.product-shell[data-ambient] .vt-stage[data-immersive] .vt-time {
+  color: var(--muted);
+}
+.product-shell[data-ambient] .vt-stage[data-immersive] .scrubber {
+  background: linear-gradient(to right, var(--accent) var(--progress, 0%),
+    rgb(var(--ink) / 0.19) var(--progress, 0%));
+}
+.product-shell[data-ambient] .vt-stage[data-immersive] .scrubber::-webkit-slider-thumb {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--glass-edge), 0 1px 4px #0004;
+}
+.product-shell[data-ambient] .vt-stage[data-immersive] .scrubber::-moz-range-thumb {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--glass-edge), 0 1px 4px #0004;
+}
 /* Cover-art glass in light: frosted white panels over a pale version of the colours. */
 :root[data-theme='light'] .product-shell[data-ambient] {
   --text: #141317;
@@ -2727,7 +2799,7 @@ h1, h2, h3, p { margin: 0; }
   --control-border: rgba(20, 18, 24, 0.18);
   --accent-row: rgba(20, 18, 24, 0.08);
 }
-:root[data-theme='light'] .product-shell[data-ambient] .ambient-background { filter: brightness(2.1) saturate(0.85); }
+:root[data-theme='light'] .product-shell[data-ambient]:not([data-light-artwork]) .ambient-background { filter: brightness(2.1) saturate(0.85); }
 :root[data-theme='light'] .product-shell[data-ambient] :is(.transport-button, .ghost-icon, .np-tabs button):hover:not(:disabled) { color: var(--text); }
 :root[data-theme='light'] .product-shell[data-ambient] :is(.ghost-icon[aria-pressed='true'], .ghost-icon[data-active],
   .transport-button[aria-pressed='true'], .layout-toggle button[aria-pressed='true'], .settings-nav button[aria-current='page']) {

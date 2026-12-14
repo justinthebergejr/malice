@@ -10,9 +10,9 @@ const leadArtist = (track: Track) => (track.artist ?? '').split(' • ')[0].trim
  * playing now. Both are off unless switched on in Settings, and failures are quiet: the
  * music never waits on them.
  */
-export function useIntegrations({ native, song, playing, positionSec, durationSec, discord, discordAppId, lastfm }: {
+export function useIntegrations({ native, song, playing, positionSec, durationSec, discord, lastfm }: {
   native: boolean; song: Track | null; playing: boolean; positionSec: number; durationSec: number;
-  discord: boolean; discordAppId: string; lastfm: boolean;
+  discord: boolean; lastfm: boolean;
 }) {
   // ---- Discord: on song change, play/pause, and after a seek (the timestamps move).
   // The position changes every tick, so a scheduled update must not be cancelled by the
@@ -24,12 +24,12 @@ export function useIntegrations({ native, song, playing, positionSec, durationSe
   useEffect(() => () => { if (pending.current) window.clearTimeout(pending.current.timer); }, []);
   useEffect(() => {
     if (!native) return;
-    if (!discord || !discordAppId || !song) {
+    if (!discord || !song) {
       if (pending.current) { window.clearTimeout(pending.current.timer); pending.current = null; }
-      if (lastSent.current) { lastSent.current = null; void discordPresence(discordAppId, null).catch(() => undefined); }
+      if (lastSent.current) { lastSent.current = null; void discordPresence(null).catch(() => undefined); }
       return;
     }
-    const key = `${discordAppId}|${song.id}|${playing}`;
+    const key = `${song.id}|${playing}`;
     const now = Date.now();
     const previous = lastSent.current;
     if (previous?.key === 'failed' && now - previous.at < 15000) return;
@@ -40,12 +40,12 @@ export function useIntegrations({ native, song, playing, positionSec, durationSe
     if (pending.current?.key === sendKey) return;
     if (pending.current) window.clearTimeout(pending.current.timer);
     // Discord rate-limits updates; a burst of skips sends only the last one.
-    const sameSong = previous?.key.split('|')[1] === song.id;
+    const sameSong = previous?.key.split('|')[0] === song.id;
     const timer = window.setTimeout(() => {
       pending.current = null;
       const { positionSec: position, durationSec: length } = latest.current;
       lastSent.current = { key, at: Date.now(), position };
-      void discordPresence(discordAppId, {
+      void discordPresence({
         title: song.title, artist: leadArtist(song) || 'Unknown artist', album: song.album ?? null,
         artUrl: song.artUrl ?? null, positionSec: position, durationSec: length, playing,
       }).then(() => console.info('[discord] status updated'), (error: unknown) => {
@@ -55,7 +55,7 @@ export function useIntegrations({ native, song, playing, positionSec, durationSe
       });
     }, sameSong ? 300 : 1200);
     pending.current = { key: sendKey, timer };
-  }, [native, discord, discordAppId, song, playing, positionSec]);
+  }, [native, discord, song, playing, positionSec]);
 
   // ---- Last.fm: now playing at the start, a scrobble after half the song or 4 minutes
   // of actual listening (Last.fm's rule; songs under 30 s are never scrobbled).

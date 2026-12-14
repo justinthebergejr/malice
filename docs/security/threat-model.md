@@ -64,7 +64,7 @@ compromised local user account, and multi-user isolation.
 
 **2026-12-03:** the owner accepted an embedded, isolated Google sign-in window (and a Safari
 user agent on macOS), which replaces the "external system browser" bullet below. See
-[youtube-sign-in.md](youtube-sign-in.md) for the implemented boundary. These still hold:
+[desktop sign-in](../development/youtube-sign-in.md) for the implemented boundary. These still hold:
 session cookies stay in Rust, the sign-in page has no IPC, nothing reaches yt-dlp,
 there is no cookie paste, and there is no plaintext persistence. The research notes below
 are kept for history.
@@ -74,9 +74,9 @@ are kept for history.
 The later browse prototype adds public Music `search`/`browse` requests, **not an
 account boundary**. `music.rs` constrains endpoints, IDs, request concurrency/time,
 response sizes and error output. Its frontend uses normalized metadata and the existing
-player. No credentials are accepted or forwarded. See `music-browse-review.md`.
+player. No credentials are accepted or forwarded. See [the music browse review](../archive/music-browse-review.md).
 
-The [account research](youtube-account-research.md) introduces a proposed threat surface,
+The [account research](../research/youtube-accounts.md) introduces a proposed threat surface,
 not implemented authentication. No credentials have been collected or native secret
 store integrated by that phase.
 
