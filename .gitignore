@@ -35,3 +35,7 @@ cache/
 # Web server build output and its data (yt-dlp, media cache)
 server/target/
 malice-data/
+.env
+.env.*
+!.env.example
+!.env.web
