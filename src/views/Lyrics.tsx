@@ -88,10 +88,12 @@ export function activeItem(items: Item[], ms: number): number {
  * are sung, pauses show breathing dots, and clicking a line seeks to it. Word fills are
  * written straight to the DOM each frame, so React only re-renders when the line changes.
  */
-export function LyricsView({ state, currentTime, onSeek, variant, emptyLabel = 'No lyrics for this song' }: {
+export function LyricsView({ state, currentTime, durationSec = 0, onSeek, variant, emptyLabel = 'No lyrics for this song' }: {
   state: LyricsState;
   /** The audio clock in seconds. */
   currentTime?: () => number;
+  /** The song's length, so untimed lyrics can scroll through it at the song's pace. */
+  durationSec?: number;
   onSeek?: (seconds: number) => void;
   variant: 'panel' | 'theater';
   emptyLabel?: string;
@@ -130,6 +132,34 @@ export function LyricsView({ state, currentTime, onSeek, variant, emptyLabel = '
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [synced, items, currentTime]);
+
+  // Untimed lyrics: scroll from top to bottom over the song, roughly where the singer is.
+  // The first and last bits of a song are usually instrumental, so the scroll starts a little
+  // in and finishes a little early. Hand scrolling pauses it, then it eases back.
+  const duration = useRef(durationSec);
+  duration.current = durationSec;
+  const plain = lyrics !== null && !synced && !lyrics.instrumental;
+  useEffect(() => {
+    if (!plain || !currentTime || typeof requestAnimationFrame !== 'function') return;
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      const box = scroller.current;
+      const length = duration.current;
+      const steps = last ? Math.min(6, (now - last) / (1000 / 60)) : 1;
+      last = now;
+      if (!box || length <= 0 || Date.now() - manualAt.current < MANUAL_SCROLL_MS) return;
+      const room = box.scrollHeight - box.clientHeight;
+      if (room <= 0) return;
+      const progress = Math.min(1, Math.max(0, (currentTime() - length * 0.06) / (length * 0.86)));
+      const target = progress * room;
+      const next = box.scrollTop + (target - box.scrollTop) * (1 - 0.92 ** steps);
+      if (Math.abs(next - box.scrollTop) >= 0.5) box.scrollTop = next;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [plain, currentTime]);
 
   // Keep the sung line in view unless the listener is reading elsewhere.
   useEffect(() => {
@@ -184,7 +214,8 @@ export function LyricsView({ state, currentTime, onSeek, variant, emptyLabel = '
 
   if (!synced) {
     return (
-      <div ref={scroller} className="lyrics" data-variant={variant} data-sync="none">
+      <div ref={scroller} className="lyrics" data-variant={variant} data-sync="none"
+        onWheel={markManual} onTouchMove={markManual} onKeyDown={markManual} onPointerDown={markManual}>
         <div className="lyrics-lines">
           {lyrics.lines.map((line, index) => <p key={index} className="lyric-line" data-alternate={line.alternate || undefined}>{line.text}</p>)}
         </div>

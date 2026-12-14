@@ -27,7 +27,7 @@ it('keeps valid choices and normalizes the custom color', () => {
 
 it('keeps the lyric source order, drops unknown names and adds new sources at the end', () => {
   const parsed = parseSettings({ lyricsProviders: [
-    { name: 'LRCLIB', on: false }, { name: 'Spicy Lyrics', on: true }, { name: 'LRCLIB', on: true }, { name: 'Musixmatch' },
+    { name: 'LRCLIB', on: false }, { name: 'Genius', on: true }, { name: 'LRCLIB', on: true }, { name: 'Musixmatch' },
   ] });
   expect(parsed.lyricsProviders.slice(0, 2)).toEqual([{ name: 'LRCLIB', on: false }, { name: 'Musixmatch', on: true }]);
   expect(parsed.lyricsProviders.map((p) => p.name).sort()).toEqual([...LYRICS_PROVIDERS].sort());

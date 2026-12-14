@@ -65,19 +65,13 @@ export async function homeMusic(params: string | null = null, continuation: stri
 }
 
 /**
- * Native Music commands reject overlapping requests ("Music request busy"). Views load
- * several pages at once, so run them one at a time here instead.
+ * Requests go to the native side together: it runs a few at once and queues the rest
+ * (see `music.rs`). They used to be lined up here as well, which made Search's four
+ * questions, and anything behind a loading page, wait for each other.
  */
-let tail: Promise<unknown> = Promise.resolve();
-function serial<T>(work: () => Promise<T>): Promise<T> {
-  const run = tail.then(work, work);
-  tail = run.catch(() => undefined);
-  return run;
-}
-
 async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try {
-    return await serial(work);
+    return await work();
   } catch (error) {
     const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
     throw new Error(SAFE_ERRORS.has(message) ? message : 'Music unavailable');
@@ -106,6 +100,10 @@ function parseArtist(raw: unknown): MusicArtist {
     if (items.some((item) => item.kind !== kind)) throw new Error('Invalid Music item');
     return items;
   };
+  const optionalList = (field: unknown, kind: MusicItem['kind']): MusicItem[] => {
+    if (field === undefined || field === null) return [];
+    try { return list(field, kind); } catch { return []; }
+  };
   if (typeof value.id !== 'string' || !/^UC[\w-]{1,62}$/u.test(value.id) || typeof value.name !== 'string') {
     throw new Error('Invalid Music response');
   }
@@ -117,6 +115,11 @@ function parseArtist(raw: unknown): MusicArtist {
     songsPlaylist: songsPlaylist && /^[\w-]+$/u.test(songsPlaylist) ? songsPlaylist : null,
     songs: list(value.songs, 'song'), albums: list(value.albums, 'album'), singles: list(value.singles, 'album'),
     playlists: value.playlists === undefined ? [] : list(value.playlists, 'playlist'),
+    mix: (() => { const mix = optional(value.mix, 160); return mix && /^RD[\w-]+$/u.test(mix) ? mix : null; })(),
+    audience: optional(value.audience, 64),
+    // Extra shelves: a malformed one is left out, never the whole page.
+    videos: optionalList(value.videos, 'song'), live: optionalList(value.live, 'song'),
+    featured: optionalList(value.featured, 'playlist'), similar: optionalList(value.similar, 'artist'),
     kind: value.kind === 'channel' ? 'channel' : 'artist',
     verified: value.verified === 'artist' || value.verified === 'verified' ? value.verified : null,
     subscribed: typeof value.subscribed === 'boolean' ? value.subscribed : null,
@@ -176,6 +179,13 @@ function parseLinks(raw: unknown): ArtistLink[] {
     && typeof (link as ArtistLink).name === 'string' && (link as ArtistLink).name.length <= 200
     && typeof (link as ArtistLink).id === 'string' && /^UC[\w-]{1,62}$/u.test((link as ArtistLink).id))
     .map(({ name, id }) => ({ name, id }));
+}
+
+/** A mix (RD…) as a queue, for mixes YouTube serves only that way (artist mixes, radios). */
+export async function watchPlaylist(playlistId: string): Promise<MusicItem[]> {
+  if (!/^RD[\w-]{2,200}$/u.test(playlistId)) return [];
+  const raw = await guarded(() => invoke('music_watch_playlist', { playlistId }));
+  return parsePage({ items: raw, continuation: null }).items.filter((item) => item.kind === 'song');
 }
 
 /** YouTube Music's radio after a song, for Autoplay when the queue runs out. */

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { AccountPhase, AccountProfile } from '../core/platform/account';
-import { closeWindow, customWindowControls, macTrafficLights, minimizeWindow, toggleMaximizeWindow } from '../core/platform/window';
+import { closeWindow, customWindowControls, macTrafficLights, minimizeWindow } from '../core/platform/window';
+import { MaximizeButton } from './MaximizeButton';
 import { CROSSFADES, type ColorScheme, type Settings, type ThemeMode } from '../core/settings/settings';
 import type { ArtworkPalette } from '../core/theme/tokens';
 import { Icon, LogoWordmark, type IconName } from './Icon';
@@ -190,7 +191,7 @@ export function Setup({ settings, onChange, palette, account, nativeAvailable, o
         {customWindowControls() && (
           <div className="window-controls">
             <button type="button" aria-label="Minimize" onClick={() => void minimizeWindow()}><Icon name="minimize" /></button>
-            <button type="button" aria-label="Maximize" onClick={() => void toggleMaximizeWindow()}><Icon name="maximize" /></button>
+            <MaximizeButton />
             <button type="button" className="window-close" aria-label="Close" onClick={() => void closeWindow()}><Icon name="close" /></button>
           </div>
         )}

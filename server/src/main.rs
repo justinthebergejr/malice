@@ -278,6 +278,10 @@ fn run(app: &App, command: &str, value: Value, auth: Option<music::Auth<'_>>, li
         }
         "music_artist" => { let a: Id = args(value)?; json_of(music::artist(&a.id, auth)?) }
         "music_radio" => { let a: VideoId = args(value)?; json_of(music::radio(&a.video_id, auth)?) }
+        "music_watch_playlist" => {
+            #[derive(Deserialize)] #[serde(rename_all = "camelCase")] struct A { playlist_id: String }
+            let a: A = args(value)?; json_of(music::watch_playlist(&a.playlist_id, auth)?)
+        }
         "music_cover" => { let a: VideoId = args(value)?; json_of(artwork::music_cover(&a.video_id)) }
         "music_video_for" => {
             #[derive(Deserialize)] #[serde(rename_all = "camelCase")] struct A { video_id: String, title: String, artist: String }
@@ -401,6 +405,8 @@ fn run(app: &App, command: &str, value: Value, auth: Option<music::Auth<'_>>, li
         }
         // A Musixmatch token would be shared by everyone using this server; not offered here.
         "lyrics_token_status" => json_of(false),
+        // The server's own key and Spotify app come from its environment.
+        "lyrics_spicy_status" => json_of(serde_json::json!({ "saved": lyrics::has_spicy_key(), "spotify": lyrics::spotify_configured(), "fromEnv": lyrics::spicy_key_from_env() })),
         _ => Err("Unknown command".into()),
     }
 }

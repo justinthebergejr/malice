@@ -70,8 +70,13 @@ Also carries the fixes from the owner's issue list that came before it.
   Lyrics are disabled while a music video plays (its audio is a different edit).
 - **Provider chain** (owner's order, then two extras). All asked **in parallel**; the
   answer is the first in this order that has the song; settles early, 12 s cap:
-  1. Spicy Lyrics — **stub, returns nothing**: its API takes Spotify track IDs + a Spotify
-     session token and its own terms gate. Needs a Spotify sign-in (Phase 4 setting).
+  1. Spicy Lyrics — `api.spicylyrics.org/v1/lyrics/<spotify track id>` with the listener's own
+     publishable key (`Authorization: Bearer sl_pk_…`, Settings → Lyrics, OS credential store; or
+     `SPICY_LYRICS_KEY` in the environment). The Spotify track id comes from Spotify search with
+     the owner's app (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`, runtime environment only,
+     client-credentials token), matched by title and length (±4 s). Terms: keys are personal (none
+     shipped), credit shown wherever the lyrics are (the answer's `source`, also on the typography
+     view), answers kept for the session only.
   2. BiniLyrics — `lrc.red/api/v1` (formerly `lyrics-api.binimum.org`, kept as fallback) → TTML (word sync). Works.
   3. Musixmatch — desktop API (`apic-desktop.musixmatch.com`). Anonymous "guest" tokens
      (all zeros) return **decoy placeholder lyrics**, so guest tokens are rejected; works

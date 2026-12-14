@@ -1,3 +1,4 @@
+import { isCustomCoverUrl } from './customCovers';
 /** Keep aligned with sidecar.rs and both img-src policies. No arbitrary remote images. */
 /** Mixes and some playlists use numbered mirrors of the same CDNs; their URLs can be signed, so keep them as-is. */
 export const YOUTUBE_ARTWORK_HOSTS = [
@@ -5,6 +6,8 @@ export const YOUTUBE_ARTWORK_HOSTS = [
 ] as const;
 
 export function safeArtworkUrl(value: unknown): string | null {
+  // A playlist cover the listener picked (made and kept by customCovers.ts).
+  if (typeof value === 'string' && value.startsWith('data:') && isCustomCoverUrl(value)) return value;
   if (typeof value !== 'string' || value.length > 4096 || /[\s\u0000-\u001f\u007f]/u.test(value)) return null;
   try {
     const url = new URL(value.startsWith('//') ? `https:${value}` : value);

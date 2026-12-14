@@ -19,6 +19,8 @@ export interface PlayerSnapshot {
   durationSec: number;
   queue: Track[];
   index: number;
+  /** How many songs right after the current one were queued by the listener (shown as Queue, before Up Next). */
+  queued?: number;
   shuffle: boolean;
   repeat: RepeatMode;
   error: PlayerError | null;

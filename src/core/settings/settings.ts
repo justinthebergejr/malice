@@ -21,7 +21,7 @@ export const EQ_PRESETS: Record<string, number[]> = {
 export const EQ_LIMIT_DB = 12;
 
 /** Lyric sources Rust knows, in the default order. */
-export const LYRICS_PROVIDERS = ['BiniLyrics', 'Musixmatch', 'Unison', 'LRCLIB', 'BetterLyrics', 'SimpMusic'] as const;
+export const LYRICS_PROVIDERS = ['Spicy Lyrics', 'BiniLyrics', 'Musixmatch', 'Unison', 'LRCLIB', 'BetterLyrics', 'SimpMusic'] as const;
 export type LyricsProvider = (typeof LYRICS_PROVIDERS)[number];
 export interface ProviderSetting { name: LyricsProvider; on: boolean }
 

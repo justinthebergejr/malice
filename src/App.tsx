@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { setFullscreenWindow, setUiScale } from './core/platform/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -7,11 +7,11 @@ import { getAudioEngine } from './core/audio/AudioEngine';
 import { CanvasVisualizer } from './core/visualizer/CanvasVisualizer';
 import { importLocalTrack, keepPathsForTrack, prefetchTrackSource, resolveYouTubeTrack } from './core/platform/media';
 import { cacheEvict } from './core/platform/cache';
-import { browseMusic } from './core/platform/music';
+import { browseMusic, watchPlaylist } from './core/platform/music';
 import { copyText, musicUrl, openExternal } from './core/platform/links';
 import type { ToolchainStatus } from './core/platform/toolchain';
 import { hasBackend, isTauri, isWeb } from './core/platform/runtime';
-import { musicTrack, type MusicItem } from './core/music/types';
+import { musicTrack, trackItem, type MusicItem } from './core/music/types';
 import type { Track } from './core/library/types';
 import { addToPlaylist, createPlaylist } from './core/platform/accountActions';
 import { usePlayer } from './features/player/usePlayer';
@@ -21,6 +21,8 @@ import { useToolchainStatus } from './features/smoke/useToolchainStatus';
 import { INITIAL_CHECKS, type Check, type CheckState } from './features/smoke/checks';
 import { useYouTubeAccount } from './features/account/useYouTubeAccount';
 import { LIKED_SONGS, useAccountLibrary } from './features/library/useAccountLibrary';
+import { MAX_PINS, isPinned, pinKey, togglePin, usePins, withPinsFirst } from './features/library/pins';
+import { clearCustomCover, coverFromFile, customCover, pickImage, setCustomCover } from './core/library/customCovers';
 import { useNavigation, type SearchFilter } from './features/navigation/useNavigation';
 import { prefetchArtist } from './features/music/useArtist';
 import { recordPlay } from './features/music/recent';
@@ -31,9 +33,10 @@ import { NowPlaying, type PlayerSheet, type VideoView } from './views/NowPlaying
 import { TitleBar } from './views/TitleBar';
 import { SideNav } from './views/SideNav';
 import { AccountButton } from './views/AccountButton';
-import { ContextMenu, type MenuGroup, type MenuRequest } from './views/ContextMenu';
+import { ContextMenu, type MenuGroup, type MenuRequest, type SongMenu } from './views/ContextMenu';
 import { MusicContext, type MusicActions } from './views/MusicContext';
 import { albumItem, artistItem } from './views/media';
+import { forLightTheme } from './core/theme/tokens';
 import { Diagnostics } from './views/Diagnostics';
 import { ChecklistPanel, EqPanel, LogPanel, SourcePanel, VisualizerPanel } from './views/SmokePanels';
 import { HomePage } from './views/pages/HomePage';
@@ -54,6 +57,7 @@ import { musicRadio } from './core/platform/music';
 import { useAppPalette } from './features/theme/useAppPalette';
 import { clearRatings, knownRating, seedLiked, useRating, useToggleLike } from './features/account/likes';
 import { useCompactLayout } from './features/navigation/useCompactLayout';
+import { useTightLayout } from './features/navigation/useTightLayout';
 import musicNotices from '../docs/third-party-notices.md?raw';
 
 const YOUTUBE_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\//iu;
@@ -91,6 +95,17 @@ export default function App() {
 
   const [settings, changeSettings] = useSettings();
   const compact = useCompactLayout();
+  // A narrow window: both sides sit on their rails, and opening one lays it over the page.
+  const tight = useTightLayout(navExpanded, playerCollapsed, compact);
+  const [navOver, setNavOver] = useState(false);
+  const [playerOver, setPlayerOver] = useState(false);
+  useEffect(() => { if (!tight) { setNavOver(false); setPlayerOver(false); } }, [tight]);
+  useEffect(() => {
+    if (!navOver && !playerOver) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setNavOver(false); setPlayerOver(false); } };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [navOver, playerOver]);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [dialog, setDialog] = useState<
     | { kind: 'create'; songs: string[] }
@@ -105,6 +120,7 @@ export default function App() {
   const account = useYouTubeAccount(native);
   const connected = account.phase === 'connected';
   const library = useAccountLibrary(connected);
+  const pins = usePins();
   const home = useHome(native, connected);
   // In video mode the song plays from its music video's own audio, so picture and sound
   // come from the same recording (videos often have different edits than album tracks).
@@ -112,7 +128,19 @@ export default function App() {
   const song = swap && snapshot.track?.id === swap.videoTrackId ? swap.original : snapshot.track;
   const musicVideo = useMusicVideo(song, videoMode && native);
   // Only the explicit Cover Art Inspired scheme follows the cover; the others stay fixed.
-  const palette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
+  // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
+  const [systemLight, setSystemLight] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia('(prefers-color-scheme: light)');
+    const change = () => setSystemLight(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
+  const sampledPalette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
+  // Palettes are tuned for dark panels; light mode darkens the accent so it still reads.
+  const palette = useMemo(() => (lightTheme ? forLightTheme(sampledPalette) : sampledPalette), [lightTheme, sampledPalette]);
   const rating = useRating(song?.source === 'youtube' ? song.id : null, connected);
   // The Info tab shows the lead artist; read it while the song plays so opening it is instant.
   const leadArtist = song?.artists?.[0]?.id ?? null;
@@ -144,16 +172,6 @@ export default function App() {
     engine.setEqEnabled(settings.eqOn);
   }, [engine, settings.eqGains, settings.eqOn]);
   useEffect(() => { player.setTransitions(settings.crossfadeSec, settings.gapless); }, [player, settings.crossfadeSec, settings.gapless]);
-  // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
-  const [systemLight, setSystemLight] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return;
-    const query = matchMedia('(prefers-color-scheme: light)');
-    const change = () => setSystemLight(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-  const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
   useEffect(() => {
     document.documentElement.dataset.theme = lightTheme ? 'light' : 'dark';
   }, [lightTheme]);
@@ -332,7 +350,7 @@ export default function App() {
     const known = new Set(player.getSnapshot().queue.map((track) => track.id));
     musicRadio(radioSeed).then((items) => {
       const fresh = items.filter((item) => !known.has(`yt:${item.id}`)).slice(0, 25).map(musicTrack);
-      if (fresh.length) void player.enqueue(fresh, 'end');
+      if (fresh.length) void player.enqueue(fresh, 'append');
     }, () => { radioFor.current = null; });
   }, [native, settings.autoplay, lastInQueue, snapshot.repeat, snapshot.state, radioSeed, player]);
 
@@ -508,6 +526,15 @@ export default function App() {
   const tracksOf = useCallback(async (item: MusicItem) => {
     if (item.kind === 'song') return [item];
     if (item.kind === 'artist') return [];
+    // Mixes YouTube serves only as a queue (artist mixes, radios) can't be browsed as a page.
+    const mix = item.kind === 'playlist' && /^(VL)?RD/u.test(item.id) && !/^(VL)?RDCLAK/u.test(item.id);
+    if (mix) {
+      try {
+        const page = await browseMusic(item.id, item.kind);
+        if (page.items.some((entry) => entry.kind === 'song')) return page.items;
+      } catch { /* not a page: play it as a queue */ }
+      return watchPlaylist(item.id.replace(/^VL/u, ''));
+    }
     return (await browseMusic(item.id, item.kind)).items;
   }, []);
 
@@ -555,32 +582,32 @@ export default function App() {
     }, () => setNotice('Music unavailable'));
   }, [songIdsOf]);
 
-  const openMenu = useCallback((event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const target = event.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const fromButton = event.type === 'click';
+  /** Copy link and Open in YouTube Music, for anything with a Music address. */
+  const shareEntries = useCallback((item: MusicItem): MenuEntry[] => {
     const link = musicUrl(item);
-    const playable = canPlay && item.available && item.kind !== 'artist';
-    const groups: MenuGroup[] = [];
-    if (item.kind === 'song') {
-      groups.push([
+    return link ? [
+      { label: 'Copy link', icon: 'link', onSelect: () => void copyText(link).then(() => setNotice('Link copied'), () => setNotice('Copy failed')) },
+      { label: 'Open in YouTube Music', icon: 'external', onSelect: () => void openExternal(link).catch(() => setNotice('Could not open link')) },
+    ] : [];
+  }, []);
+
+  const songMenu = useCallback((item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]): SongMenu => {
+    const playable = canPlay && item.available;
+    const liked = knownRating(item.id) === 'like';
+    const artists = (item.artists ?? []).slice(0, 4);
+    return {
+      play: [
         { label: 'Play', icon: 'play', disabled: !playable, onSelect: () => context ? playItems(context, context.indexOf(item)) : playItems([item], 0) },
         { label: 'Play next', icon: 'queue-next', disabled: !playable, onSelect: () => enqueue(item, 'next') },
         { label: 'Add to queue', icon: 'queue', disabled: !playable, onSelect: () => enqueue(item, 'end') },
-      ]);
-      if (connected && item.available) {
-        const liked = knownRating(item.id) === 'like';
-        groups.push([
-          { label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: liked ? 'heart-filled' : 'heart',
-            onSelect: () => toggleLike(item.id, !liked) },
-          { label: 'Add to playlist', icon: 'playlist-add', onSelect: () => openAddToPlaylist(item) },
-          ...(extra ?? []),
-        ]);
-      }
-      const artists = (item.artists ?? []).slice(0, 4);
-      groups.push([
+      ],
+      library: connected && item.available ? [
+        { label: 'Add to playlist', icon: 'playlist-add', onSelect: () => openAddToPlaylist(item) },
+        { label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: liked ? 'heart-filled' : 'heart',
+          onSelect: () => toggleLike(item.id, !liked) },
+        ...(extra ?? []),
+      ] : [],
+      navigate: [
         ...artists.map((artist) => ({
           label: artists.length > 1 ? `Go to ${artist.name}` : 'Go to artist', icon: 'artist' as const,
           onSelect: () => openItem(artistItem(artist)),
@@ -589,7 +616,32 @@ export default function App() {
           label: 'Go to album', icon: 'album' as const,
           onSelect: () => openItem(albumItem(item.albumId!, item.album!, item.artist, item.artUrl)),
         }] : []),
-      ]);
+      ],
+      share: shareEntries(item),
+    };
+  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playItems, shareEntries, toggleLike]);
+
+  const chooseCover = useCallback(async (id: string) => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      if (!setCustomCover(id, await coverFromFile(file))) setNotice('Not enough room to save that cover');
+    } catch (error) {
+      setNotice(error instanceof Error && error.message.length < 80 ? error.message : 'Could not read that image');
+    }
+  }, []);
+
+  const openMenu = useCallback((event: MouseEvent, item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const target = event.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const fromButton = event.type === 'click';
+    const playable = canPlay && item.available && item.kind !== 'artist';
+    const groups: MenuGroup[] = [];
+    if (item.kind === 'song') {
+      const entries = songMenu(item, context, extra);
+      groups.push(entries.play, entries.library, entries.navigate);
     } else if (item.kind === 'artist') {
       groups.push([{ label: 'Go to artist', icon: 'artist', onSelect: () => openItem(item) }]);
     } else {
@@ -600,27 +652,59 @@ export default function App() {
           : { label: 'Play next', icon: 'queue-next', disabled: !playable, onSelect: () => enqueue(item, 'next') },
         { label: 'Add to queue', icon: 'queue', disabled: !playable, onSelect: () => enqueue(item, 'end') },
       ]);
+      // Pin to the top of the playlist list: playlists in the account's library, Liked Songs aside.
+      const pinnable = connected && item.kind === 'playlist' && pinKey(item.id) !== 'LM'
+        && library.sections.playlists.items.some((entry) => pinKey(entry.id) === pinKey(item.id));
+      const pinned = pinnable && isPinned(item.id);
       groups.push([
         { label: item.kind === 'album' ? 'Go to album' : 'Open playlist', icon: item.kind === 'album' ? 'album' : 'list', onSelect: () => openItem(item) },
         ...(connected ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
+        ...(pinnable ? [{
+          label: pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const,
+          onSelect: () => { if (togglePin(item.id) === 'full') setNotice(`Up to ${MAX_PINS} pinned playlists`); },
+        }, {
+          // Kept in Malice on this device; YouTube Music keeps its own cover.
+          label: customCover(item.id) ? 'Change cover' : 'Custom cover', icon: 'palette' as const,
+          onSelect: () => { void chooseCover(item.id); },
+        }, ...(customCover(item.id) ? [{
+          label: 'Remove custom cover', icon: 'close' as const, onSelect: () => clearCustomCover(item.id),
+        }] : [])] : []),
       ]);
     }
-    if (link) {
-      groups.push([
-        { label: 'Copy link', icon: 'link', onSelect: () => void copyText(link).then(() => setNotice('Link copied'), () => setNotice('Copy failed')) },
-        { label: 'Open in YouTube Music', icon: 'external', onSelect: () => void openExternal(link).catch(() => setNotice('Could not open link')) },
-      ]);
-    }
+    groups.push(shareEntries(item));
     setMenu({
       x: fromButton ? rect.right - 4 : event.clientX, y: fromButton ? rect.bottom + 4 : event.clientY,
       label: item.title, groups,
     });
-  }, [canPlay, connected, enqueue, openAddToPlaylist, openItem, playCollection, playItems, toggleLike]);
+  }, [canPlay, chooseCover, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
+
+  // Right-click on a song in the Queue panel: queue actions first, then the song's own menu.
+  const openQueueMenu = useCallback((event: MouseEvent, position: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const queue = player.getSnapshot().queue;
+    const current = player.getSnapshot().index;
+    const track = queue[position];
+    const item = track ? trackItem(track) : null;
+    if (!track) return;
+    const upcoming = position > current;
+    const queueGroup: MenuGroup = [
+      ...(position !== current ? [{ label: 'Play now', icon: 'play' as const, onSelect: () => void player.playQueue(queue, position) }] : []),
+      ...(upcoming && position !== current + 1 ? [{ label: 'Play next', icon: 'queue-next' as const, onSelect: () => player.playNextFrom(position) }] : []),
+      ...(upcoming ? [{ label: 'Remove from queue', icon: 'close' as const, onSelect: () => player.removeUpcoming(position) }] : []),
+    ];
+    const entries = item ? songMenu(item) : null;
+    const groups = [queueGroup, entries?.library ?? [], entries?.navigate ?? [], item ? shareEntries(item) : []]
+      .filter((group) => group.length > 0);
+    if (!groups.length) return;
+    setMenu({ x: event.clientX, y: event.clientY, label: track.title, groups });
+  }, [player, shareEntries, songMenu]);
 
   const currentId = song?.id.startsWith('yt:') ? song.id.slice(3) : null;
   const actions: MusicActions = {
     canPlay, currentId, playing: snapshot.state === 'playing',
-    playItems, playCollection, enqueue, open: openItem, menu: openMenu,
+    playItems, playCollection, enqueue, open: openItem, menu: openMenu, songMenu,
+    playVideos: (items, index) => { if (!canPlay) return; setVideoMode(true); playItems(items, index); },
     connected, notify: setNotice, libraryChanged, newPlaylist: (songs = []) => setDialog({ kind: 'create', songs }), follows,
   };
 
@@ -694,7 +778,7 @@ export default function App() {
   })();
 
   // Liked Songs leads the sidebar playlists; the account list may also include it.
-  const playlists = connected ? [LIKED_SONGS, ...library.sections.playlists.items.filter((item) => item.id !== 'LM')] : [];
+  const playlists = connected ? [LIKED_SONGS, ...withPinsFirst(library.sections.playlists.items.filter((item) => item.id !== 'LM'), pins)] : [];
 
   if (!settings.setupDone) {
     return (
@@ -737,8 +821,9 @@ export default function App() {
       onVolume={(value) => { player.setVolume(value); setVolume(value); }}
       onPrevious={() => void player.previous()} onNext={() => void player.next()}
       onShuffle={(on) => player.setShuffle(on)} onRepeat={(mode) => player.setRepeat(mode)}
-      collapsed={compact ? false : playerCollapsed}
+      collapsed={compact ? false : tight ? !playerOver : playerCollapsed}
       onCollapse={compact ? () => setPlayerOpen(false)
+        : tight ? (value) => { setPlayerOver(!value); if (!value) setNavOver(false); }
         : (value) => { store('malice.player.collapsed', value); setPlayerCollapsed(value); }}
       sheet={sheet} onSheet={setSheet}
       video={musicVideo} song={song} videoMode={videoMode} onVideoMode={setVideoMode} currentTime={heardTime}
@@ -746,6 +831,8 @@ export default function App() {
       onVideoReady={setVideoShown}
       onVideoFailed={(url) => { setVideoShown(null); musicVideo.fail(url); setNotice('Music video unavailable'); }}
       onJump={(index) => void player.playQueue(snapshot.queue, index)}
+      onMoveQueue={(from, to, section) => player.moveUpcoming(from, to, section)}
+      onQueueMenu={openQueueMenu}
       onClearQueue={() => player.clearUpcoming()}
       liked={connected ? rating === 'like' : null}
       onLike={connected && song ? (liked) => toggleLike(song.id, liked) : undefined}
@@ -761,7 +848,9 @@ export default function App() {
 
   return (
     <MusicContext.Provider value={actions}>
-      <AppShell palette={palette} navExpanded={navExpanded} playerCollapsed={playerCollapsed}
+      <AppShell palette={palette} navExpanded={tight ? false : navExpanded} playerCollapsed={tight ? true : playerCollapsed}
+        tight={tight} navOver={tight && navOver} playerOver={tight && playerOver}
+        onCloseOver={() => { setNavOver(false); setPlayerOver(false); }}
         artworkInspired={settings.colorScheme === 'artwork'}
         compact={compact} playerOpen={playerOpen}
         miniPlayer={compact ? (
@@ -772,11 +861,13 @@ export default function App() {
             onLike={connected && song ? (liked) => toggleLike(song.id, liked) : undefined} />
         ) : null}
         nav={
-          <SideNav expanded={compact ? false : navExpanded} compact={compact} connected={connected} route={route} playlists={playlists}
+          <SideNav expanded={compact ? false : tight ? navOver : navExpanded} compact={compact} connected={connected} route={route} playlists={playlists}
             onNewPlaylist={connected ? () => setDialog({ kind: 'create', songs: [] }) : undefined}
-            onToggle={() => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
-            onOpenPlaylist={(item) => go({ name: 'collection', item })}
-            onNavigate={(target) => go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target })} />
+            onToggle={tight ? () => { setNavOver((value) => !value); setPlayerOver(false); }
+              : () => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
+            onOpenPlaylist={(item) => { setNavOver(false); go({ name: 'collection', item }); }}
+            onPlaylistMenu={(event, item) => { if (item.id !== 'LM') openMenu(event, item); }}
+            onNavigate={(target) => { setNavOver(false); go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target }); }} />
         }
         titleBar={
           <TitleBar canBack={nav.canBack || videoView === 'theater'} canForward={nav.canForward}

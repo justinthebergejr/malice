@@ -2,12 +2,12 @@
 //! Upstream supplies query builders/parsers, not our transport. Requests are anonymous
 //! unless the caller passes the signed-in session (`Auth`), which never leaves Rust.
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ytmapi_rs::auth::noauth::NoAuthToken;
 use ytmapi_rs::auth::AuthToken;
-use ytmapi_rs::common::{AlbumID, ArtistChannelID, PlaylistID, Thumbnail, YoutubeID};
+use ytmapi_rs::common::{AlbumID, AlbumType, ArtistChannelID, PlaylistID, Thumbnail, YoutubeID};
 use ytmapi_rs::continuations::ParseFromContinuable;
 use ytmapi_rs::parse::SearchResultPlaylist;
 use ytmapi_rs::query::search::{AlbumsFilter, ArtistsFilter, PlaylistsFilter, SongsFilter};
@@ -33,9 +33,45 @@ pub(crate) enum LibraryKind { Playlists, Artists, Albums }
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_ITEMS: usize = 200;
-/// One Music request at a time. Callers wait their turn (each request is bounded by a
-/// 12s timeout) instead of failing: the profile and library reads start together.
-pub(crate) static REQUEST: Mutex<()> = Mutex::new(());
+/// How many Music reads may run at once. Search's All view asks four questions (songs,
+/// artists, albums, playlists) and a page can load beside it; one at a time made each wait
+/// for the others. Past this, callers wait their turn (each request is bounded by a 12s
+/// timeout) instead of failing.
+const PARALLEL: usize = 4;
+static SLOTS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+/// Library changes (likes, playlist edits) still go one at a time, in the order made.
+pub(crate) static WRITES: Mutex<()> = Mutex::new(());
+
+/// A turn to talk to YouTube Music; given back when dropped.
+pub(crate) struct Slot;
+pub(crate) fn slot() -> Result<Slot, String> {
+    let (count, freed) = &SLOTS;
+    let mut taken = count.lock().map_err(|_| "Music unavailable")?;
+    while *taken >= PARALLEL {
+        taken = freed.wait(taken).map_err(|_| "Music unavailable")?;
+    }
+    *taken += 1;
+    Ok(Slot)
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let (count, freed) = &SLOTS;
+        let mut taken = count.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *taken = taken.saturating_sub(1);
+        freed.notify_one();
+    }
+}
+
+/// One HTTP client for every Music read, so its connections to YouTube stay open between
+/// requests: a new client per request paid for a fresh TLS handshake every time.
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(12))
+        .redirects(0)
+        .max_idle_connections_per_host(PARALLEL)
+        .build())
+}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -156,12 +192,25 @@ pub(crate) struct PlaylistHeader {
     /// `PUBLIC`, `UNLISTED` or `PRIVATE`, when the account owns the playlist.
     pub privacy: Option<&'static str>,
     pub owned: bool,
+    /// Albums: `Album`, `Single` or `EP`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<&'static str>,
+    /// Albums: the release year, the full release date and the copyright line, when shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub year: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copyright: Option<String>,
+    /// Albums: the artists, linkable.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<Link>,
 }
 
 pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) -> Result<Page, String> {
     let query = validate_search(query)?;
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         SearchKind::Songs => {
             let q = SearchQuery::new_filtered(query, SongsFilter);
@@ -204,12 +253,15 @@ pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) 
 pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&str>, auth: Option<Auth<'_>>) -> Result<Page, String> {
     validate_collection(id, kind)?;
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         CollectionKind::Album => {
             if continuation.is_some() { return Err("Album continuation unsupported".into()); }
             let q = GetAlbumQuery::new(AlbumID::from_raw(id));
             let raw = request(&q, None, auth)?;
+            // The release date and copyright line aren't in the parsed album; read them from
+            // the page's own text.
+            let (released, copyright) = album_footnotes(&raw);
             let album = ytmapi_rs::process_json::<GetAlbumQuery<'_>, NoAuthToken>(raw, &q)
                 .map_err(response_changed)?;
             let artist = album.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -217,11 +269,21 @@ pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&s
                 .filter_map(|a| artist_link(&a.name, a.id.as_ref().map(|id| id.get_raw()))).collect();
             let album_id = album_link(id);
             let art = artwork(&album.thumbnails);
-            finish(album.tracks.into_iter().map(|s| Item {
+            let header = PlaylistHeader {
+                title: Some(album.title.clone()),
+                description: album.description.clone().filter(|d| !d.trim().is_empty()).map(|d| d.chars().take(5000).collect()),
+                category: Some(match album.category { AlbumType::Single => "Single", AlbumType::EP => "EP", AlbumType::Album => "Album" }),
+                year: Some(album.year.trim().to_owned()).filter(|y| !y.is_empty() && y.len() <= 16),
+                released, copyright, artists: links.clone(),
+                ..PlaylistHeader::default()
+            };
+            let mut page = finish(album.tracks.into_iter().map(|s| Item {
                 id: s.video_id.get_raw().into(), kind: "song", title: s.title, artist: artist.clone(),
                 album: Some(album.title.clone()), duration_sec: duration(&s.duration),
                 art_url: art.clone(), artists: links.clone(), album_id: album_id.clone(), detail: None, available: true,
-            }).collect(), None)
+            }).collect(), None)?;
+            page.header = Some(header);
+            Ok(page)
         }
         // YouTube Music returns channel uploads ("UU") as an empty page; youtube.com has them.
         CollectionKind::Playlist if id.starts_with("UU") || id.starts_with("VLUU") => uploads_page(id, continuation),
@@ -239,7 +301,7 @@ pub(crate) fn collection(id: &str, kind: CollectionKind, continuation: Option<&s
 /// "Library unavailable" error.
 pub(crate) fn library(kind: LibraryKind, continuation: Option<&str>, auth: Auth<'_>) -> Result<Page, String> {
     validate_cursor(continuation)?;
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     match kind {
         LibraryKind::Playlists => {
             let json = library_browse("FEmusic_liked_playlists", None, continuation, auth)?;
@@ -276,6 +338,21 @@ pub(crate) struct Artist {
     pub singles: Vec<Item>,
     /// A channel's own playlists.
     pub playlists: Vec<Item>,
+    /// The artist's Mix (radio) playlist, from the page's Mix button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mix: Option<String>,
+    /// "1.2M monthly audience", shown under the name (subscribers move to About).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<String>,
+    /// Music videos, live performances, playlists featuring the artist, and similar artists.
+    #[serde(default)]
+    pub videos: Vec<Item>,
+    #[serde(default)]
+    pub live: Vec<Item>,
+    #[serde(default)]
+    pub featured: Vec<Item>,
+    #[serde(default)]
+    pub similar: Vec<Item>,
     /// `artist` for a YouTube Music artist page, `channel` for an ordinary channel.
     pub kind: &'static str,
     /// YouTube's badge: `artist` (official artist channel) or `verified`.
@@ -291,7 +368,7 @@ pub(crate) fn artist(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String>
         || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music artist".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut page = artist_page(id, auth)?;
 
     // Song lengths (and covers) come from the full song list: the artist's songs
@@ -339,8 +416,7 @@ fn channel_about(id: &str) -> Option<About> {
 /// Anonymous youtube.com browse: one fixed endpoint, same bounds as Music reads.
 fn web_browse(mut body: serde_json::Value) -> Result<serde_json::Value, String> {
     body["context"] = serde_json::json!({"client": {"clientName": "WEB", "clientVersion": "2.20261201.00.00", "hl": "en", "gl": "US"}});
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).redirects(0).build();
-    let response = agent.post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
+    let response = agent().post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false")
         .set("Content-Type", "application/json").set("Origin", "https://www.youtube.com")
         .send_string(&body.to_string())
         .map_err(|error| match error {
@@ -453,6 +529,7 @@ fn artist_page(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String> {
             artists: links, album_id: album_link(&album_id),
             detail: Some(s.plays).filter(|p| !p.is_empty() && p.len() <= 32), available: true }
     }).take(MAX_ITEMS).collect::<Vec<_>>();
+    let extra = artist_extras(&raw, &artist.name);
     for list in [&songs, &albums, &singles] {
         // Same ID checks as every other page.
         if let Err(error) = finish_check(list) { return Err(error); }
@@ -461,9 +538,54 @@ fn artist_page(id: &str, auth: Option<Auth<'_>>) -> Result<Artist, String> {
         id: artist.channel_id.get_raw().to_owned(), name: artist.name,
         description: artist.description.map(|d| d.chars().take(2000).collect()),
         subscribers: artist.subscribers, art_url: artwork(&artist.thumbnails),
-        songs_playlist, songs, albums, singles, playlists: Vec::new(), kind: "artist", verified: None,
+        mix: extra.mix, audience: extra.audience, videos: extra.videos, live: extra.live, featured: extra.featured, similar: extra.similar,
+        songs_playlist, songs, albums, singles, playlists: extra.playlists, kind: "artist", verified: None,
         subscribed: if auth.is_some() { serde_json::from_str(&raw).ok().as_ref().and_then(artist_subscribed) } else { None },
     })
+}
+
+/// The artist page's other shelves, read from the page (ytmapi-rs reads only songs,
+/// albums and singles), and the Mix button's playlist.
+#[derive(Default)]
+struct ArtistExtras { mix: Option<String>, audience: Option<String>, videos: Vec<Item>, live: Vec<Item>, playlists: Vec<Item>, featured: Vec<Item>, similar: Vec<Item> }
+
+fn artist_extras(raw: &str, artist: &str) -> ArtistExtras {
+    let mut extras = ArtistExtras::default();
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else { return extras };
+    // The header's Mix button starts the artist's radio playlist (RDEM…).
+    extras.mix = json.get("header").and_then(|header| find_key(header, "startRadioButton"))
+        .and_then(|button| find_key(button, "playlistId")).and_then(|v| v.as_str())
+        .filter(|id| id.starts_with("RD") && validate_collection(id, CollectionKind::Playlist).is_ok())
+        .map(str::to_owned);
+    // "1.2M monthly audience" under the artist's name.
+    extras.audience = json.get("header").and_then(|header| find_key(header, "monthlyListenerCount"))
+        .map(|count| text(Some(count))).filter(|count| !count.is_empty() && count.len() <= 64);
+    let mut shelves = Vec::new();
+    collect_key(&json, "musicCarouselShelfRenderer", &mut |shelf| shelves.push(shelf.clone()));
+    for shelf in &shelves {
+        let title = shelf.pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
+            .map(|t| text(Some(t))).unwrap_or_default().to_ascii_lowercase();
+        let (target, kind): (&mut Vec<Item>, &str) = match title.as_str() {
+            "videos" => (&mut extras.videos, "song"),
+            t if t.starts_with("live performance") => (&mut extras.live, "song"),
+            "playlists" => (&mut extras.playlists, "playlist"),
+            "featured on" => (&mut extras.featured, "playlist"),
+            t if t.starts_with("fans might also like") || t.starts_with("fans also like") || t == "similar artists" => (&mut extras.similar, "artist"),
+            _ => continue,
+        };
+        let cards = shelf.get("contents").and_then(|c| c.as_array()).map(Vec::as_slice).unwrap_or(&[]);
+        for item in cards.iter().filter_map(|card| card.get("musicTwoRowItemRenderer")).filter_map(card_item) {
+            if item.kind != kind || target.iter().any(|known| known.id == item.id) || target.len() >= MAX_ITEMS { continue; }
+            let mut item = item;
+            if item.kind == "song" && item.artist.is_empty() { item.artist = artist.to_owned(); }
+            target.push(item);
+        }
+    }
+    // Same ID checks as every other list; a shelf that fails is left out, not the page.
+    for list in [&mut extras.videos, &mut extras.live, &mut extras.playlists, &mut extras.featured, &mut extras.similar] {
+        if finish_check(list).is_err() { list.clear(); }
+    }
+    extras
 }
 
 /// Album cards from the artist page's singles/EPs carousel.
@@ -541,7 +663,7 @@ fn channel_page(id: &str, raw: &str) -> Result<Artist, String> {
     // Every channel's uploads are the "UU" playlist: same ID after the "UC" prefix.
     let uploads = id.strip_prefix("UC").map(|rest| format!("UU{rest}"));
     Ok(Artist { id: id.to_owned(), name: name.chars().take(200).collect(), description, subscribers, art_url,
-        songs_playlist: uploads, songs, albums, singles: Vec::new(), playlists, kind: "channel", verified: None, subscribed: None })
+        songs_playlist: uploads, songs, albums, singles: Vec::new(), playlists, mix: None, audience: None, videos: Vec::new(), live: Vec::new(), featured: Vec::new(), similar: Vec::new(), kind: "channel", verified: None, subscribed: None })
 }
 
 /// "Channel • 12K views" -> "12K". Anything else is not shown as a play count.
@@ -574,7 +696,7 @@ pub(crate) fn radio(video_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>,
     if video_id.len() != 11 || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music item".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("videoId".into(), video_id.into());
     body.insert("playlistId".into(), format!("RDAMVM{video_id}").into());
@@ -583,6 +705,23 @@ pub(crate) fn radio(video_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>,
     let raw = post("https://music.youtube.com/youtubei/v1/next?prettyPrint=false", body, None, auth)?;
     let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
     Ok(radio_items(&json, video_id))
+}
+
+/// A mix played as a queue, the way YouTube Music starts one: artist mixes (RDEM…) and
+/// other radios aren't pages that can be browsed, only queues.
+pub(crate) fn watch_playlist(playlist_id: &str, auth: Option<Auth<'_>>) -> Result<Vec<Item>, String> {
+    if !playlist_id.starts_with("RD") { return Err("Invalid Music item".into()); }
+    validate_collection(playlist_id, CollectionKind::Playlist)?;
+    let _slot = slot()?;
+    let mut body = serde_json::Map::new();
+    body.insert("playlistId".into(), playlist_id.into());
+    body.insert("isAudioOnly".into(), true.into());
+    body.insert("enablePersistentPlaylistPanel".into(), true.into());
+    let raw = post("https://music.youtube.com/youtubei/v1/next?prettyPrint=false", body, None, auth)?;
+    let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
+    let items = radio_items(&json, "");
+    if items.is_empty() { return Err("Nothing playable".into()); }
+    Ok(items)
 }
 
 fn radio_items(json: &serde_json::Value, seed: &str) -> Vec<Item> {
@@ -623,7 +762,7 @@ pub(crate) fn music_video(video_id: &str, title: &str, artist: &str, auth: Optio
     if video_id.len() != 11 || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
         return Err("Invalid Music item".into());
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("videoId".into(), video_id.into());
     body.insert("isAudioOnly".into(), true.into());
@@ -723,7 +862,7 @@ pub(crate) fn home(params: Option<&str>, continuation: Option<&str>, auth: Optio
             return Err("Invalid Music continuation".into());
         }
     }
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let mut body = serde_json::Map::new();
     body.insert("browseId".into(), "FEmusic_home".into());
     if let Some(params) = params { body.insert("params".into(), params.into()); }
@@ -836,7 +975,7 @@ pub(crate) struct Profile {
 
 /// The signed-in account's display name and avatar, from the web client's account menu.
 pub(crate) fn profile(auth: Auth<'_>) -> Result<Profile, String> {
-    let _guard = REQUEST.lock().map_err(|_| "Music unavailable")?;
+    let _slot = slot()?;
     let raw = post("https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false",
         serde_json::Map::new(), None, Some(auth))?;
     let json: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "Invalid Music response")?;
@@ -1089,8 +1228,7 @@ pub(crate) fn post(endpoint: &str, mut body: serde_json::Map<String, serde_json:
     body.insert("context".into(), serde_json::json!({"client": {
         "clientName": "WEB_REMIX", "clientVersion": "1.20261125.01.00", "hl": "en", "gl": "US"
     }}));
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).redirects(0).build();
-    let mut request = agent.post(endpoint).set("Content-Type", "application/json")
+    let mut request = agent().post(endpoint).set("Content-Type", "application/json")
         .set("Origin", ORIGIN);
     if let Some(auth) = auth {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
@@ -1163,6 +1301,61 @@ fn validate_collection(id: &str, kind: CollectionKind) -> Result<(), String> {
     };
     if !valid || !prefix { return Err("Invalid Music collection".into()); }
     Ok(())
+}
+
+/// An album page's release date ("January 10, 2020") and copyright line ("℗ 2020 Label"), from
+/// any text on the page. Both are optional: YouTube Music shows them for most albums, not all.
+fn album_footnotes(raw: &str) -> (Option<String>, Option<String>) {
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(raw) else { return (None, None) };
+    let mut texts = Vec::new();
+    collect_texts(&json, &mut texts, 0);
+    let clean = |text: &str| -> String { text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect() };
+    let copyright = texts.iter().find(|t| t.contains('\u{2117}') || t.contains('\u{a9}')).map(|t| clean(t));
+    let date = regex_lite_date();
+    let released = texts.iter().find_map(|t| date(t)).map(|t| clean(&t));
+    (released, copyright)
+}
+
+/// A long-form release date inside a text, e.g. "January 10, 2020" or "10 January 2020".
+fn regex_lite_date() -> impl Fn(&str) -> Option<String> {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December"];
+    move |text: &str| {
+        let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c == ',' || c == '\u{2022}').filter(|w| !w.is_empty()).collect();
+        let is_year = |w: &str| w.len() == 4 && w.bytes().all(|b| b.is_ascii_digit());
+        let is_day = |w: &str| (1..=2).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_digit());
+        for (at, word) in words.iter().enumerate() {
+            if !MONTHS.contains(word) { continue; }
+            if let (Some(day), Some(year)) = (words.get(at + 1), words.get(at + 2)) {
+                if is_day(day) && is_year(year) { return Some(format!("{word} {day}, {year}")); }
+            }
+            if at >= 1 {
+                if let (Some(day), Some(year)) = (words.get(at - 1), words.get(at + 1)) {
+                    if is_day(day) && is_year(year) { return Some(format!("{day} {word} {year}")); }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Every text run on a page (`text` and `simpleText` fields), joined per run list.
+fn collect_texts(value: &serde_json::Value, out: &mut Vec<String>, depth: usize) {
+    if depth > 60 || out.len() > 4000 { return; }
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(runs) = map.get("runs").and_then(|r| r.as_array()) {
+                let joined: String = runs.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect();
+                if !joined.is_empty() { out.push(joined); }
+            }
+            if let Some(text) = map.get("simpleText").and_then(|t| t.as_str()) { out.push(text.to_owned()); }
+            for (key, child) in map {
+                if key != "runs" { collect_texts(child, out, depth + 1); }
+            }
+        }
+        serde_json::Value::Array(items) => for item in items { collect_texts(item, out, depth + 1); },
+        _ => {}
+    }
 }
 
 fn finish(items: Vec<Item>, continuation: Option<String>) -> Result<Page, String> {
@@ -1362,7 +1555,7 @@ pub(crate) fn playlist_header(json: &serde_json::Value) -> Option<PlaylistHeader
     let privacy = editable.and_then(|e| find_key(e, "musicPlaylistEditHeaderRenderer"))
         .and_then(|e| e.get("privacy")).and_then(|v| v.as_str())
         .and_then(|p| match p { "PUBLIC" => Some("PUBLIC"), "UNLISTED" => Some("UNLISTED"), "PRIVATE" => Some("PRIVATE"), _ => None });
-    Some(PlaylistHeader { title, description, privacy, owned: editable.is_some() })
+    Some(PlaylistHeader { title, description, privacy, owned: editable.is_some(), ..PlaylistHeader::default() })
 }
 
 /// The follow button on an artist header, when the page was read signed in.
@@ -1456,6 +1649,22 @@ fn shelf_continuation(shelf: &serde_json::Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn album_release_date_and_copyright() {
+        let raw = serde_json::json!({"contents": {"a": [
+            {"runs": [{"text": "11 songs"}, {"text": " \u{2022} "}, {"text": "45 minutes"}]},
+            {"simpleText": "January 10, 2020"},
+            {"runs": [{"text": "\u{2117} 2020 Example Records"}]},
+        ]}}).to_string();
+        let (released, copyright) = super::album_footnotes(&raw);
+        assert_eq!(released.as_deref(), Some("January 10, 2020"));
+        assert_eq!(copyright.as_deref(), Some("\u{2117} 2020 Example Records"));
+        assert_eq!(super::album_footnotes("{}"), (None, None));
+        let date = super::regex_lite_date();
+        assert_eq!(date("Released 3 March 2019").as_deref(), Some("3 March 2019"));
+        assert_eq!(date("March madness 2019"), None);
+    }
+
+    #[test]
     fn owned_playlist_header_and_row_ids() {
         let raw = serde_json::json!({
             "contents": {"twoColumnBrowseResultsRenderer": {
@@ -1528,6 +1737,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn music_reads_run_side_by_side_up_to_the_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let threads: Vec<_> = (0..PARALLEL * 2).map(|_| {
+            let (now, most) = (now.clone(), most.clone());
+            std::thread::spawn(move || {
+                let _slot = slot().unwrap();
+                let running = now.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(running, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(40));
+                now.fetch_sub(1, Ordering::SeqCst);
+            })
+        }).collect();
+        for thread in threads { thread.join().unwrap(); }
+        let most = most.load(Ordering::SeqCst);
+        assert!(most > 1, "reads still ran one at a time");
+        assert!(most <= PARALLEL, "{most} reads ran at once");
+    }
     static LIVE_TEST: Mutex<()> = Mutex::new(());
     #[test]
     fn avatars_stay_on_allowlisted_hosts() {
@@ -1558,6 +1788,38 @@ mod tests {
         assert_eq!(singles.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Short one", "Another"]);
         assert!(singles.iter().all(|s| s.kind == "album" && s.art_url.is_some()));
         assert!(singles_shelf("{}", "x").is_empty());
+    }
+
+    #[test]
+    fn artist_extras_read_mix_audience_and_other_shelves() {
+        let card = |nav: serde_json::Value, title: &str| serde_json::json!({"musicTwoRowItemRenderer": {
+            "title": {"runs": [{"text": title}]}, "subtitle": {"runs": [{"text": "1M views"}]},
+            "navigationEndpoint": nav}});
+        let video = |id: &str, title: &str| card(serde_json::json!({"watchEndpoint": {"videoId": id}}), title);
+        let browse = |id: &str, title: &str| card(serde_json::json!({"browseEndpoint": {"browseId": id}}), title);
+        let shelf = |title: &str, cards: Vec<serde_json::Value>| serde_json::json!({"musicCarouselShelfRenderer": {
+            "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": title}]}}},
+            "contents": cards}});
+        let page = serde_json::json!({
+            "header": {"musicImmersiveHeaderRenderer": {
+                "monthlyListenerCount": {"runs": [{"text": "1.2M monthly audience"}]},
+                "startRadioButton": {"buttonRenderer": {"navigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "RDEMabcdefghijklmnopq"}}}}}},
+            "contents": [
+                shelf("Videos", vec![video("aaaaaaaaaaa", "Official video")]),
+                shelf("Live performances", vec![video("bbbbbbbbbbb", "Live at a festival")]),
+                shelf("Featured on", vec![browse("VLPLfeatured0000000001", "Big playlist")]),
+                shelf("Playlists", vec![browse("VLPLown000000000000001", "Their picks")]),
+                shelf("Fans might also like", vec![browse("UCsimilar0000000000000a", "Similar band")]),
+            ]}).to_string();
+        let extras = artist_extras(&page, "Some Artist");
+        assert_eq!(extras.mix.as_deref(), Some("RDEMabcdefghijklmnopq"));
+        assert_eq!(extras.audience.as_deref(), Some("1.2M monthly audience"));
+        assert_eq!(extras.videos.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["Official video"]);
+        assert_eq!(extras.live.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["bbbbbbbbbbb"]);
+        assert_eq!(extras.featured.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["PLfeatured0000000001"]);
+        assert_eq!(extras.playlists.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), ["Their picks"]);
+        assert_eq!(extras.similar.iter().map(|i| (i.kind, i.title.as_str())).collect::<Vec<_>>(), [("artist", "Similar band")]);
+        assert!(artist_extras("{}", "x").mix.is_none());
     }
 
     #[test]

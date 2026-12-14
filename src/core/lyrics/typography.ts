@@ -22,8 +22,9 @@ export interface TypeWord {
   /** Seeded random values in -1..1 for small per-word variation (offsets, turns). */
   jitter: [number, number, number];
   /**
-   * Hyphenated words ("na-na-na", "uh-oh") split into their beats, each timed on its own, so
-   * the view can light them one by one. Absent for ordinary words.
+   * A word's beats, each timed on its own so the view can light them one by one: the
+   * syllables of a word the source timed syllable by syllable, or the parts of a hyphenated
+   * word ("na-na-na", "uh-oh"). Absent for words sung in one go.
    */
   beats?: Beat[];
 }
@@ -116,7 +117,8 @@ type Timed = { text: string; startMs: number; endMs: number; pieces?: Beat[] };
  */
 export function beatsOf(text: string, startMs: number, endMs: number, pieces: Beat[] = []): Beat[] | undefined {
   const parts = text.split(/(?<=\p{L}-)(?=\p{L})/u);
-  if (parts.length < 2) return undefined;
+  // A word sung in timed syllables lights syllable by syllable.
+  if (parts.length < 2) return pieces.length > 1 ? pieces.map((piece) => ({ ...piece })) : undefined;
   // Shared out by letters (hyphens take no time).
   const letters = (part: string) => part.replace(/-/gu, '').length;
   const total = Math.max(1, letters(text));

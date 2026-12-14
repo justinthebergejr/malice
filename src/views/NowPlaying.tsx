@@ -1,5 +1,6 @@
 import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlayerSnapshot, RepeatMode } from '../core/player/types';
@@ -18,8 +19,9 @@ import { useMusic } from './MusicContext';
 import { LyricsView } from './Lyrics';
 import { SongAbout } from './SongAbout';
 import { useLyrics, type LyricsState } from '../features/lyrics/useLyrics';
-import type { MusicItem } from '../core/music/types';
+import { trackItem, type MusicItem } from '../core/music/types';
 import { MusicVideo } from './MusicVideo';
+import { TypeStylePanel, useTypeStyle } from './TypeStylePanel';
 import { TypographyView } from './TypographyView';
 import type { VideoStatus } from '../features/player/useMusicVideo';
 import {
@@ -90,7 +92,7 @@ export function NowPlaying({
   snapshot, volume, onTogglePlay, onSeek, onVolume, onPrevious, onNext, onShuffle, onRepeat,
   collapsed = false, onCollapse, sheet = 'none', onSheet, onJump,
   video, videoMode = false, onVideoMode, currentTime, videoView: controlledView, onVideoView, onVideoReady, onVideoFailed, song,
-  liked = null, onLike, onAddToPlaylist, onClearQueue, playbackRate = 1, onPlaybackRate,
+  liked = null, onLike, onAddToPlaylist, onClearQueue, onMoveQueue, onQueueMenu, playbackRate = 1, onPlaybackRate,
 }: {
   snapshot: PlayerSnapshot;
   volume: number;
@@ -120,6 +122,10 @@ export function NowPlaying({
   onVideoFailed?: (url: string) => void;
   /** Removes everything up next. */
   onClearQueue?: () => void;
+  /** A song dragged in the queue: `to` is the position it lands before; `section` where it was dropped. */
+  onMoveQueue?: (from: number, to: number, section: 'queue' | 'upnext') => void;
+  /** Right-click on a queue song. */
+  onQueueMenu?: (event: ReactMouseEvent, position: number) => void;
   /** Opens the add-to-playlist dialog for the current song. */
   onAddToPlaylist?: () => void;
   /** The account's rating of the song; null when unknown or signed out. */
@@ -129,6 +135,11 @@ export function NowPlaying({
   onPlaybackRate?: (rate: number) => void;
 }) {
   const { track, state, positionSec, durationSec, shuffle, repeat, error, queue, index } = snapshot;
+  // The listener's own queue plays first, then Up Next (the album, playlist or radio).
+  const queued = Math.max(0, Math.min(snapshot.queued ?? 0, queue.length - index - 1));
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [drop, setDrop] = useState<{ over: number; side: 'before' | 'after' } | null>(null);
+  const upNextFrom = index + 1 + queued;
   const music = useMusic();
   const current = song ?? track;
   const lyrics = useLyrics(current);
@@ -344,17 +355,48 @@ export function NowPlaying({
       aria-label={liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'} title={liked ? 'Remove from Liked Songs' : 'Like'}
       onClick={() => onLike?.(!liked)}><Icon name={liked ? 'heart-filled' : 'heart'} /></button>
   ) : null;
-  const options = (className?: string) => (
+  const songItem = current ? trackItem(current) : null;
+  const options = (className?: string, onTypeStyle?: () => void, inTheater = false) => (
     <PlayerOptions rate={playbackRate} onRate={onPlaybackRate} trackId={current?.id ?? null}
-      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} />
+      lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} onTypeStyle={onTypeStyle}
+      song={songItem} onSongInfo={onSheet && !inTheater ? () => { if (sheet !== 'about') openTab('about'); } : undefined} />
   );
   // Like and the "…" menu sit together beside the title, as in Apple Music.
   const actions = (likeButton || loaded) ? (
     <span className="np-actions">{likeButton}{loaded && options()}</span>
   ) : null;
 
+  // Upcoming songs can be dragged within and between Queue and Up Next.
+  const dropAt = (event: DragEvent<HTMLLIElement>, position: number) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientY < rect.top + rect.height / 2 ? position : position + 1;
+  };
   const queueRow = (item: (typeof queue)[number], position: number) => (
-    <li key={`${position}:${item.id}`}>
+    <li key={`${position}:${item.id}`} draggable={Boolean(onMoveQueue) && position > index}
+      data-drop={drop?.over === position ? drop.side : undefined}
+      data-dragging={dragFrom === position || undefined}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', item.title);
+        setDragFrom(position);
+      }}
+      onDragOver={(event) => {
+        if (dragFrom === null || position <= index) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const side = dropAt(event, position) === position ? 'before' : 'after';
+        if (drop?.over !== position || drop.side !== side) setDrop({ over: position, side });
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop((value) => (value?.over === position ? null : value));
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (dragFrom !== null && position > index) onMoveQueue?.(dragFrom, dropAt(event, position), position < upNextFrom ? 'queue' : 'upnext');
+        setDragFrom(null); setDrop(null);
+      }}
+      onDragEnd={() => { setDragFrom(null); setDrop(null); }}
+      onContextMenu={(event) => onQueueMenu?.(event, position)}>
       <button type="button" aria-current={position === index ? 'true' : undefined} onClick={() => onJump?.(position)}>
         <span className="queue-art">
           <Artwork url={item.artUrl} icon="music" />
@@ -504,17 +546,25 @@ export function NowPlaying({
                 <div className="np-queue">
                   {queue.length === 0 ? <p className="view-status">Queue empty</p> : (
                     <>
+                      {queued > 0 && (
+                        <section className="queue-section" aria-label="Queue">
+                          <div className="np-queue-header">
+                            <h2 className="queue-heading">Queue <span className="summary-meta">{queued}</span></h2>
+                          </div>
+                          <ol className="queue-list">{queue.slice(index + 1, upNextFrom).map((item, offset) => queueRow(item, index + 1 + offset))}</ol>
+                        </section>
+                      )}
                       <section className="queue-section" aria-label="Up next">
                         <div className="np-queue-header">
                           <h2 className="queue-heading">Up Next
-                            {queue.length - index - 1 > 0 && <span className="summary-meta">{queue.length - index - 1}</span>}</h2>
+                            {queue.length - upNextFrom > 0 && <span className="summary-meta">{queue.length - upNextFrom}</span>}</h2>
                           {queue.length - index - 1 > 0 && onClearQueue && (
                             <button type="button" className="queue-clear" onClick={onClearQueue}>Clear</button>
                           )}
                         </div>
-                        {index + 1 < queue.length
-                          ? <ol className="queue-list">{queue.slice(index + 1).map((item, offset) => queueRow(item, index + 1 + offset))}</ol>
-                          : <p className="queue-empty">Nothing after this song</p>}
+                        {upNextFrom < queue.length
+                          ? <ol className="queue-list">{queue.slice(upNextFrom).map((item, offset) => queueRow(item, upNextFrom + offset))}</ol>
+                          : <p className="queue-empty">{queued > 0 ? 'Nothing after your queue' : 'Nothing after this song'}</p>}
                       </section>
                       {index > 0 && (
                         <details className="queue-section queue-played">
@@ -528,7 +578,7 @@ export function NowPlaying({
               )}
               {shownSheet.value === 'lyrics' && (
                 <div className="np-lyrics">
-                  <LyricsView state={lyrics} currentTime={lyricTime} onSeek={lyricSeek} variant="panel" />
+                  <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={lyricSeek} variant="panel" />
                 </div>
               )}
               {shownSheet.value === 'about' && (
@@ -544,8 +594,10 @@ export function NowPlaying({
       {theater.value && currentTime && createPortal(
         <VideoTheater mode={theater.value} leaving={theater.leaving} url={videoUrl} loading={videoPending}
           lyrics={lyrics} lyricTime={lyricTime ?? currentTime} onLyricSeek={lyricSeek}
-          like={likeButton} options={options('ghost-icon')} rate={playbackRate}
+          like={likeButton} options={(onTypeStyle) => options('ghost-icon', onTypeStyle, true)} rate={playbackRate}
           albumLink={albumLink} onOpenAlbum={(item) => music.open(item)}
+          songKey={track?.id ?? null}
+          albumKey={track?.albumId ?? (track?.album ? `${track.album}\u001f${artistOnly(track.artist ?? null) ?? ''}` : null)}
           videoMode={videoMode} onVideoMode={onVideoMode} videoUnavailable={videoUnavailable}
           artUrl={track?.artUrl ?? null} takeOrigin={takeOrigin} landing={landing} onHandBack={handBack}
           currentTime={currentTime} onReady={onVideoReady} onFailed={onVideoFailed}
@@ -570,7 +622,7 @@ export function NowPlaying({
 const IMMERSIVE_KEY = 'malice.immersive.style';
 
 function VideoTheater({
-  mode, leaving, url, loading, lyrics, lyricTime, onLyricSeek, like, options, rate, albumLink, onOpenAlbum, videoMode, onVideoMode, videoUnavailable, artUrl, takeOrigin, landing, onHandBack,
+  mode, leaving, url, loading, lyrics, lyricTime, onLyricSeek, like, options, rate, albumLink, onOpenAlbum, songKey, albumKey, videoMode, onVideoMode, videoUnavailable, artUrl, takeOrigin, landing, onHandBack,
   currentTime, onReady, onFailed, playing, title, artist, artists, transport, onTogglePlay,
   positionSec, durationSec, seekable, onSeek, volume, onVolume, onSwitchMode, onClose,
 }: {
@@ -591,11 +643,14 @@ function VideoTheater({
   lyricTime: () => number;
   onLyricSeek: (seconds: number) => void;
   like: ReactNode;
-  /** The "…" menu: speed and lyrics timing. */
-  options: ReactNode;
+  /** The "…" menu: speed and lyrics timing, plus the typography style while that view shows. */
+  options: (onTypeStyle?: () => void) => ReactNode;
   rate: number;
   albumLink: MusicItem | null;
   onOpenAlbum: (item: MusicItem) => void;
+  /** Where the typography style is saved: this song, and its album. */
+  songKey: string | null;
+  albumKey: string | null;
   videoMode: boolean;
   onVideoMode?: (on: boolean) => void;
   videoUnavailable: boolean;
@@ -642,6 +697,8 @@ function VideoTheater({
   const [shownUrl, setShownUrl] = useState<string | null>(null);
   const pictureReady = url !== null && shownUrl === url;
   const typeStyle = immersiveStyle === 'type';
+  const typeLook = useTypeStyle(songKey, albumKey).style;
+  const [styling, setStyling] = useState(false);
   const lyricText = lyrics.status === 'ready' && !lyrics.lyrics.instrumental && lyrics.lyrics.lines.some((line) => line.text.trim());
   // Cover on the left with lyrics on the right; centered when the song has none.
   const songLayout = lyrics.status === 'loading' || lyricText ? 'split' : 'center';
@@ -814,7 +871,10 @@ function VideoTheater({
         <AmbientBackground className="vt-song" hidden={pictureReady || typeStyle} />
         <div ref={poster} className="video-poster" aria-hidden="true" />
         {!pictureReady && typeStyle && (
-          <TypographyView lyrics={lyrics} currentTime={lyricTime} />
+          <TypographyView lyrics={lyrics} currentTime={lyricTime} appearance={typeLook} />
+        )}
+        {!pictureReady && typeStyle && styling && (
+          <TypeStylePanel song={songKey} album={albumKey} onClose={() => setStyling(false)} />
         )}
         {!typeStyle && <div className="vt-cover" data-layout={songLayout} data-hidden={pictureReady ? true : undefined}>
           <TrackArtwork url={artUrl} title={title} />
@@ -827,12 +887,28 @@ function VideoTheater({
         )}
         {!pictureReady && !typeStyle && songLayout === 'split' && (
           <div className="vt-lyrics">
-            <LyricsView state={lyrics} currentTime={lyricTime} onSeek={onLyricSeek} variant="theater" />
+            <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={onLyricSeek} variant="theater" />
           </div>
         )}
         {url && <MusicVideo url={url} currentTime={currentTime} playing={playing} rate={rate} onReady={ready} onFailed={onFailed} />}
         {(loading || (url !== null && !pictureReady)) && (
           <span className="video-progress vt-progress" role="status" aria-label="Loading music video" />
+        )}
+
+        {/* Narrow song view: the cover and caption step aside for the lyrics, and the song is
+            named here instead, at the top, coming and going with the controls. */}
+        {!pictureReady && !typeStyle && songLayout === 'split' && (
+          <div className="vt-head" onClick={(event) => {
+            if ((event.target as HTMLElement).closest('.inline-link')) onClose();
+          }}>
+            <TrackArtwork url={artUrl} title={title} />
+            <div className="vt-head-text">
+              <h2>{albumLink
+                ? <button type="button" className="inline-link title-link" title={`Go to ${albumLink.title}`} onClick={() => onOpenAlbum(albumLink)}>{title}</button>
+                : title}</h2>
+              {artist && <p><ArtistNames text={artist} links={artists} /></p>}
+            </div>
+          </div>
         )}
 
         {showWindowChrome && (
@@ -871,7 +947,7 @@ function VideoTheater({
                 : title}</h2>
               {artist && <p><ArtistNames text={artist} links={artists} /></p>}
             </div>
-            <span className="np-actions">{like}{options}</span>
+            <span className="np-actions">{like}{options(!pictureReady && typeStyle ? () => setStyling(true) : undefined)}</span>
             </div>
             <div className="vt-transport">{transport}</div>
             <div className="vt-right">
@@ -887,7 +963,7 @@ function VideoTheater({
                 {!pictureReady && (
                   <button type="button" className="ghost-icon" aria-pressed={typeStyle}
                     aria-label={typeStyle ? 'Show lyrics' : 'Typography edit'} title={typeStyle ? 'Lyrics' : 'Typography edit'}
-                    onClick={() => chooseImmersive(typeStyle ? 'lyrics' : 'type')}><Icon name="typography" /></button>
+                    onClick={() => { chooseImmersive(typeStyle ? 'lyrics' : 'type'); setStyling(false); }}><Icon name="typography" /></button>
                 )}
                 {onVideoMode && (videoUnavailable
                   ? <button type="button" className="ghost-icon" aria-label="No music video" title="No music video" disabled><Icon name="video" /></button>

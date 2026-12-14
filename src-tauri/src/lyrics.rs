@@ -125,7 +125,8 @@ type Provider = fn(&ureq::Agent, &Query) -> Option<Lyrics>;
 
 /// The default order. Settings can reorder or switch off any of them. All chosen sources
 /// are asked at once; the answer comes from the first one in this order that has the song.
-pub const PROVIDERS: [(&str, Provider); 6] = [
+pub const PROVIDERS: [(&str, Provider); 7] = [
+    ("Spicy Lyrics", spicy_lyrics),
     ("BiniLyrics", bini_lyrics),
     ("Musixmatch", musixmatch),
     ("Unison", unison),
@@ -485,6 +486,225 @@ fn lrclib(agent: &ureq::Agent, query: &Query) -> Option<Lyrics> {
     Some(Lyrics { source: "LRCLIB".into(), ..parse_lrclib(&record)? })
 }
 
+// ---- Spicy Lyrics ------------------------------------------------------------------
+// Community word-by-word syncs, then Apple Music's and Spotify's lines, looked up by Spotify
+// track id. Its terms (developers.spicylyrics.org), as followed here:
+//   - a key is one person's and may not be shared or published, so Malice ships none: the
+//     listener saves their own publishable key (sl_pk_…) in Settings, kept in the OS
+//     credential store; on a self-hosted server it comes from the environment;
+//   - attribution goes wherever the lyrics are shown: the answer's `source` is that credit;
+//   - answers may be kept 30 days at most; Malice keeps them for the session only.
+// The Spotify track id comes from Spotify's own search, signed in as the owner's Spotify app
+// (client id and secret from the environment, never built into the app).
+
+const SPICY: &str = "https://api.spicylyrics.org/v1/lyrics/";
+const SPICY_KEYRING_USER: &str = "spicy-lyrics-key";
+static SPICY_KEY: OnceLock<Mutex<Option<Option<String>>>> = OnceLock::new();
+static SPOTIFY_TOKEN: OnceLock<Mutex<Option<(Instant, Duration, String)>>> = OnceLock::new();
+
+fn env_value(names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| std::env::var(name).ok()).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
+pub(crate) fn valid_spicy_key(key: &str) -> bool {
+    key.starts_with("sl_") && (16..=200).contains(&key.len())
+        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn spicy_key() -> Option<String> {
+    let slot = SPICY_KEY.get_or_init(|| Mutex::new(None));
+    let mut slot = slot.lock().ok()?;
+    if slot.is_none() {
+        let stored = keyring::Entry::new(KEYRING_SERVICE, SPICY_KEYRING_USER).ok().and_then(|e| e.get_password().ok());
+        let found = stored.or_else(|| env_value(&["MALICE_SPICY_LYRICS_KEY", "SPICY_LYRICS_KEY"]));
+        *slot = Some(found.filter(|k| valid_spicy_key(k)));
+    }
+    slot.clone().flatten()
+}
+
+/// Saves (or with `None`, clears) the listener's Spicy Lyrics key.
+pub fn set_spicy_key(key: Option<&str>) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, SPICY_KEYRING_USER).map_err(|_| "Credential store unavailable")?;
+    match key.map(str::trim) {
+        Some(key) => {
+            if !valid_spicy_key(key) { return Err("That does not look like a Spicy Lyrics key (sl_pk_…)".into()); }
+            entry.set_password(key).map_err(|_| "Could not save the key")?;
+        }
+        None => match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(_) => return Err("Could not remove the key".into()),
+        },
+    }
+    if let Some(slot) = SPICY_KEY.get() { if let Ok(mut slot) = slot.lock() { *slot = None } }
+    if let Some(cache) = CACHE.get() { if let Ok(mut cache) = cache.lock() { cache.clear() } }
+    Ok(())
+}
+
+pub fn has_spicy_key() -> bool { spicy_key().is_some() }
+
+/// The key comes from the environment (.env), not one saved in Settings.
+pub fn spicy_key_from_env() -> bool {
+    let stored = keyring::Entry::new(KEYRING_SERVICE, SPICY_KEYRING_USER).ok().and_then(|e| e.get_password().ok());
+    stored.is_none() && env_value(&["MALICE_SPICY_LYRICS_KEY", "SPICY_LYRICS_KEY"]).is_some_and(|k| valid_spicy_key(&k))
+}
+
+/// The Spotify app's id and secret, from the environment.
+fn spotify_app() -> Option<(String, String)> {
+    Some((env_value(&["MALICE_SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_ID"])?, env_value(&["MALICE_SPOTIFY_CLIENT_SECRET", "SPOTIFY_CLIENT_SECRET"])?))
+}
+
+pub fn spotify_configured() -> bool { spotify_app().is_some() }
+
+/// An app token from Spotify (client credentials: no listener sign-in), kept until it expires.
+fn spotify_token(agent: &ureq::Agent) -> Option<String> {
+    let slot = SPOTIFY_TOKEN.get_or_init(|| Mutex::new(None));
+    if let Some((at, life, token)) = slot.lock().ok()?.as_ref() {
+        if at.elapsed() + Duration::from_secs(60) < *life { return Some(token.clone()); }
+    }
+    let (id, secret) = spotify_app()?;
+    let response = agent.post("https://accounts.spotify.com/api/token")
+        .set("Authorization", &format!("Basic {}", base64(format!("{id}:{secret}").as_bytes())))
+        .send_form(&[("grant_type", "client_credentials")]).ok()?;
+    let mut body = String::new();
+    response.into_reader().take(MAX_BODY).read_to_string(&mut body).ok()?;
+    let payload: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let token = payload.get("access_token")?.as_str()?.to_owned();
+    let life = Duration::from_secs(payload.get("expires_in").and_then(|v| v.as_u64()).unwrap_or(3600).min(86_400));
+    *slot.lock().ok()? = Some((Instant::now(), life, token.clone()));
+    Some(token)
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
+        for (index, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            out.push(if index <= chunk.len() { ALPHABET[(n >> shift) as usize & 63] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// The song's Spotify track: searched by title and lead artist, the closest length within 4 s.
+fn spotify_track(agent: &ureq::Agent, query: &Query) -> Option<String> {
+    let token = spotify_token(agent)?;
+    let mut url = Url::parse("https://api.spotify.com/v1/search").ok()?;
+    url.query_pairs_mut()
+        .append_pair("q", &format!("track:{} artist:{}", query.title, query.artist))
+        .append_pair("type", "track").append_pair("limit", "10");
+    let response = agent.get(url.as_str()).set("Authorization", &format!("Bearer {token}")).call().ok()?;
+    let mut body = String::new();
+    response.into_reader().take(MAX_BODY).read_to_string(&mut body).ok()?;
+    let payload: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let target = query.duration_sec as i64 * 1000;
+    let simple = |text: &str| text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let wanted = simple(&query.title);
+    payload.pointer("/tracks/items")?.as_array()?.iter()
+        .filter(|item| item.get("name").and_then(|v| v.as_str()).is_some_and(|name| {
+            let name = simple(name);
+            !wanted.is_empty() && (name.starts_with(&wanted) || wanted.starts_with(&name))
+        }))
+        .filter_map(|item| {
+            let id = item.get("id")?.as_str()?;
+            let length = item.get("duration_ms")?.as_i64()?;
+            let off = if target > 0 { (length - target).abs() } else { 0 };
+            (off <= 4000 && id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| (off, id.to_owned()))
+        })
+        .min_by_key(|(off, _)| *off)
+        .map(|(_, id)| id)
+}
+
+fn spicy_lyrics(agent: &ureq::Agent, query: &Query) -> Option<Lyrics> {
+    let key = spicy_key()?;
+    let track = spotify_track(agent, query)?;
+    let response = agent.get(&format!("{SPICY}{track}"))
+        .set("Authorization", &format!("Bearer {key}"))
+        .set("User-Agent", "Malice (personal music player)")
+        .call().ok()?;
+    let mut body = String::new();
+    response.into_reader().take(MAX_BODY + 1).read_to_string(&mut body).ok()?;
+    if body.len() as u64 > MAX_BODY { return None; }
+    parse_spicy(&serde_json::from_str(&body).ok()?)
+}
+
+/// Spicy Lyrics' answer: a `Body` of type Syllable, Line or Static, times in seconds.
+fn parse_spicy(root: &serde_json::Value) -> Option<Lyrics> {
+    let body = root.get("Body")?;
+    let seconds = |value: Option<&serde_json::Value>| value.and_then(|v| v.as_f64()).map_or(0, |s| (s.max(0.0) * 1000.0).round() as u64);
+    let text_of = |value: Option<&serde_json::Value>| value.and_then(|v| v.as_str()).map(str::trim).unwrap_or("").to_owned();
+    let words_of = |syllables: Option<&serde_json::Value>| -> Vec<Word> {
+        syllables.and_then(|v| v.as_array()).map(|list| list.iter().filter_map(|syllable| {
+            let text = text_of(syllable.get("Text"));
+            if text.is_empty() { return None; }
+            let start_ms = seconds(syllable.get("StartTime"));
+            let end_ms = seconds(syllable.get("EndTime")).max(start_ms);
+            Some(Word { text, start_ms, end_ms, space: syllable.get("IsPartOfWord").and_then(|v| v.as_bool()) != Some(true) })
+        }).collect()).unwrap_or_default()
+    };
+    let joined = |words: &[Word]| -> String {
+        let mut text = String::new();
+        for (index, word) in words.iter().enumerate() {
+            text.push_str(&word.text);
+            if word.space && index + 1 < words.len() { text.push(' '); }
+        }
+        text
+    };
+    let mut lines = Vec::new();
+    let sync = match body.get("Type").and_then(|v| v.as_str())? {
+        "Syllable" => {
+            for entry in body.get("Content")?.as_array()? {
+                let words = words_of(entry.pointer("/Lead/Syllables"));
+                let (Some(first), Some(last)) = (words.first(), words.last()) else { continue };
+                let (start_ms, end_ms) = (first.start_ms, last.end_ms);
+                let background: Vec<Word> = entry.get("Background").and_then(|v| v.as_array())
+                    .map(|parts| parts.iter().flat_map(|part| words_of(part.get("Syllables"))).collect()).unwrap_or_default();
+                let alternate = entry.get("OppositeAligned").and_then(|v| v.as_bool()) == Some(true);
+                lines.push(Line { text: joined(&words), start_ms, end_ms, words, background, alternate });
+            }
+            Sync::Word
+        }
+        "Line" => {
+            for entry in body.get("Content")?.as_array()? {
+                let text = text_of(entry.get("Text"));
+                if text.is_empty() { continue; }
+                let start_ms = seconds(entry.get("StartTime"));
+                let end_ms = seconds(entry.get("EndTime")).max(start_ms);
+                let alternate = entry.get("OppositeAligned").and_then(|v| v.as_bool()) == Some(true);
+                lines.push(Line { text, start_ms, end_ms, words: Vec::new(), background: Vec::new(), alternate });
+            }
+            Sync::Line
+        }
+        "Static" => {
+            for row in body.get("Lines")?.as_array()? {
+                let text = text_of(row.get("Text"));
+                if !text.is_empty() { lines.push(Line { text, start_ms: 0, end_ms: 0, words: Vec::new(), background: Vec::new(), alternate: false }); }
+            }
+            Sync::None
+        }
+        _ => return None,
+    };
+    if lines.is_empty() { return None; }
+    Some(Lyrics { source: spicy_credit(body), sync, lines, instrumental: false, writers: Vec::new() })
+}
+
+/// The credit Spicy Lyrics asks for: the provider for Apple Music's or Spotify's lines; for a
+/// community sync, Spicy Lyrics with who made it and who uploaded it.
+fn spicy_credit(body: &serde_json::Value) -> String {
+    match body.get("source").and_then(|v| v.as_str()) {
+        Some("apple_music") => return "Apple Music (via Spicy Lyrics)".into(),
+        Some("spotify") => return "Spotify (via Spicy Lyrics)".into(),
+        _ => {}
+    }
+    let person = |role: &str| body.pointer(&format!("/UploadAttribution/{role}/username"))
+        .and_then(|v| v.as_str()).map(str::trim).filter(|name| !name.is_empty() && name.len() <= 64).map(str::to_owned);
+    let mut names: Vec<String> = Vec::new();
+    for name in [person("Maker"), person("Uploader")].into_iter().flatten() {
+        if !names.contains(&name) { names.push(name); }
+    }
+    if names.is_empty() { "Spicy Lyrics".into() } else { format!("Spicy Lyrics \u{2022} {}", names.join(", ")) }
+}
+
 fn get(agent: &ureq::Agent, url: &str) -> Option<String> {
     let response = agent.get(url).call().ok()?;
     let mut body = String::new();
@@ -672,6 +892,38 @@ mod tests {
         let picked: Vec<&str> = chosen(&["lrclib".into(), "Nope".into(), "Musixmatch".into(), "LRCLIB".into()])
             .iter().map(|(n, _)| *n).collect();
         assert_eq!(picked, ["LRCLIB", "Musixmatch"]);
+    }
+
+    #[test]
+    fn spicy_lyrics_answers_and_credit() {
+        let syllable = serde_json::json!({"Body": {"Type": "Syllable", "source": "apple_music", "Content": [
+            {"OppositeAligned": false, "Lead": {"Syllables": [
+                {"Text": "al", "StartTime": 1.0, "EndTime": 1.2, "IsPartOfWord": true},
+                {"Text": "pha", "StartTime": 1.2, "EndTime": 1.5, "IsPartOfWord": false},
+                {"Text": "beta", "StartTime": 1.6, "EndTime": 2.0, "IsPartOfWord": false}]},
+             "Background": [{"Syllables": [{"Text": "echo", "StartTime": 2.0, "EndTime": 2.4, "IsPartOfWord": false}]}]},
+            {"OppositeAligned": true, "Lead": {"Syllables": [{"Text": "gamma", "StartTime": 3.0, "EndTime": 3.5}]}}
+        ]}});
+        let parsed = super::parse_spicy(&syllable).unwrap();
+        assert_eq!(parsed.sync, super::Sync::Word);
+        assert_eq!(parsed.source, "Apple Music (via Spicy Lyrics)");
+        assert_eq!(parsed.lines[0].text, "alpha beta");
+        assert_eq!((parsed.lines[0].start_ms, parsed.lines[0].end_ms), (1000, 2000));
+        assert!(!parsed.lines[0].words[0].space);
+        assert_eq!(parsed.lines[0].background[0].text, "echo");
+        assert!(parsed.lines[1].alternate);
+
+        let line = serde_json::json!({"Body": {"Type": "Line", "UploadAttribution": {"Maker": {"username": "maker"}, "Uploader": {"username": "maker"}},
+            "Content": [{"Text": "delta", "StartTime": 0.5, "EndTime": 1.5}]}});
+        let parsed = super::parse_spicy(&line).unwrap();
+        assert_eq!(parsed.sync, super::Sync::Line);
+        assert_eq!(parsed.source, "Spicy Lyrics \u{2022} maker");
+        assert!(super::parse_spicy(&serde_json::json!({"Body": {"Type": "Syllable", "Content": []}})).is_none());
+
+        assert_eq!(super::base64(b"id:secret"), "aWQ6c2VjcmV0");
+        assert_eq!(super::base64(b"ab"), "YWI=");
+        assert!(super::valid_spicy_key("sl_pk_abcdefghijklmnop"));
+        assert!(!super::valid_spicy_key("not a key"));
     }
 
     #[test]

@@ -995,9 +995,11 @@ h1, h2, h3, p { margin: 0; }
 .np-hero > .artwork-fallback svg { width: 64px; height: 64px; }
 /* Music video: crisp 16:9 frame near the top of the panel. */
 .np-hero[data-video] {
-  width: calc(100% - 32px);
-  aspect-ratio: 16 / 9;
-  margin: 6px 16px 16px;
+  /* The video's own shape (MusicVideo sets --video-ar), so a 4:3 video has no side bars;
+     tall videos are held to a sensible height and centred. */
+  width: min(calc(100% - 32px), 46dvh * var(--video-ar, 1.7778));
+  aspect-ratio: var(--video-ar, 16 / 9);
+  margin: 6px auto 16px;
   /* Letterboxing shows the panel itself, blurred, rather than black bars or a stock image. */
   background: color-mix(in srgb, var(--window) 25.1%, transparent);
   -webkit-backdrop-filter: blur(28px) saturate(1.3);
@@ -2014,6 +2016,47 @@ h1, h2, h3, p { margin: 0; }
 .field-link:hover:not(:disabled) { background: transparent; color: var(--accent); }
 .field-link .icon { width: 16px; height: 16px; }
 .field-error { color: var(--danger); font-size: 13px; }
+.edit-fields { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.edit-layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; align-items: start; }
+.dialog[data-wide]:has(.edit-layout) { width: min(640px, 100%); }
+.edit-cover { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.edit-cover .field-link { align-self: center; }
+.edit-cover-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.edit-cover-art > .art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.edit-cover-art::after { content: ''; position: absolute; inset: 0; background: #0000; transition: background 140ms ease; pointer-events: none; }
+.edit-cover-art:hover:not(:disabled)::after, .edit-cover-art:focus-visible::after { background: #0006; }
+.edit-cover-art:hover:not(:disabled) { background: var(--surface-2); }
+.edit-cover-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  background: #000a;
+  box-shadow: 0 2px 8px #0006;
+  transition: transform 140ms ease;
+}
+.edit-cover-art:hover .edit-cover-badge { transform: scale(1.08); }
+.edit-cover-badge .icon { width: 16px; height: 16px; }
+@media (max-width: 600px) {
+  .edit-layout { grid-template-columns: 1fr; }
+  .edit-cover-art { width: 160px; }
+}
 .dialog-subject { margin-top: -8px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dialog-detail { color: var(--text-soft); font-size: 14px; line-height: 1.45; }
 .playlist-picker { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
@@ -2690,6 +2733,19 @@ h1, h2, h3, p { margin: 0; }
   .transport-button[aria-pressed='true'], .layout-toggle button[aria-pressed='true'], .settings-nav button[aria-current='page']) {
   background: rgba(20, 18, 24, 0.1);
 }
+/* Text on the panels: the dark theme writes several of these as light colours. Text over
+   artwork, video and the theater stays light in both themes. */
+:root[data-theme='light'] .segmented button:not([aria-selected='true']) { color: var(--muted); }
+:root[data-theme='light'] .segmented button:not([aria-selected='true']):hover:not(:disabled) { color: var(--text); }
+:root[data-theme='light'] .transport-button { color: var(--text-soft); }
+:root[data-theme='light'] .transport-button[aria-pressed='true'] { color: var(--accent); }
+:root[data-theme='light'] :is(.np-head .row-title, .about-artist-row .inline-link.row-title, .about-open) { color: var(--text); }
+:root[data-theme='light'] .lyrics-offset .ghost-icon { color: var(--text-soft); }
+:root[data-theme='light'] .now-playing .lyrics { --lit: var(--text); --dim: rgb(var(--ink) / 0.38); }
+:root[data-theme='light'] .now-playing .lyrics[data-sync='none'] .lyric-line { color: rgb(var(--ink) / 0.85); }
+@media (hover: hover) {
+  :root[data-theme='light'] .now-playing .lyrics:not([data-sync='none']) .lyric-line:not([data-state='active']):hover { --dim: rgb(var(--ink) / 0.62); }
+}
 /* Shadows soften on light surfaces. */
 :root[data-theme='light'] :is(.np-hero, .collection-header > .art, .media-card-art .art, .np-head .art) { box-shadow: 0 10px 28px rgba(20, 18, 24, 0.22); }
 :root[data-theme='light'] .np-tabs { background: rgba(20, 18, 24, 0.06); }
@@ -2787,16 +2843,22 @@ h1, h2, h3, p { margin: 0; }
   animation: player-in 360ms ease both;
 }
 .type-backdrop, .type-stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.type-credit { position: absolute; top: 18px; left: 22px; z-index: 2; margin: 0; color: rgb(255 255 255 / 0.6); font-size: 12px; pointer-events: none; }
 .type-backdrop { display: block; }
 .type-stage { perspective-origin: 50% 50%; pointer-events: none; }
 .type-world, .type-line { position: absolute; transform-style: preserve-3d; }
 .type-world { inset: 0; will-change: transform; }
 .type-line { left: 50%; top: 50%; width: 0; height: 0; will-change: transform, opacity, filter; }
+.type-view {
+  /* Typography colours: the listener's per-song/album choice, else white and the app accent. */
+  --type-text: #fff;
+  --type-highlight: var(--accent);
+}
 .type-word {
   position: absolute;
   left: 0;
   top: 0;
-  color: #fff;
+  color: var(--type-text);
   line-height: 1;
   white-space: pre;
   transform-style: preserve-3d;
@@ -2804,16 +2866,260 @@ h1, h2, h3, p { margin: 0; }
   text-shadow: 0 0.04em 0.3em rgb(0 0 0 / 0.35);
 }
 .type-word.is-emphasis {
-  color: var(--accent);
-  text-shadow: 0 0 0.35em color-mix(in srgb, var(--accent) 45%, transparent), 0 0.04em 0.3em rgb(0 0 0 / 0.35);
+  color: var(--type-highlight);
+  text-shadow: 0 0 0.35em color-mix(in srgb, var(--type-highlight) 45%, transparent), 0 0.04em 0.3em rgb(0 0 0 / 0.35);
+}
+/* A held word: a brighter, glowing copy spreads over it from left to right (--fill 0 → 1),
+   with a soft leading edge, then fades (--glow). */
+.type-word[data-held] { --fill: 0; --glow: 0; }
+.type-glow {
+  position: absolute;
+  /* Plenty of room around the letters so the halo is never cut off at a box edge. */
+  inset: -1.2em;
+  padding: 1.2em;
+  color: color-mix(in srgb, var(--type-highlight) 35%, #fff);
+  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.6em color-mix(in srgb, var(--type-highlight) 60%, transparent);
+  opacity: var(--glow);
+  pointer-events: none;
+  /* The mask runs across the word itself (inside the padding), with a soft edge. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(1.2em + var(--fill) * (100% - 2.4em) - 0.6em), transparent calc(1.2em + var(--fill) * (100% - 2.4em) + 0.6em));
+  mask-image: linear-gradient(90deg, #000 calc(1.2em + var(--fill) * (100% - 2.4em) - 0.6em), transparent calc(1.2em + var(--fill) * (100% - 2.4em) + 0.6em));
+}
+/* Words in pieces light piece by piece as the hold reaches them. */
+.type-word[data-held] .type-letter,
+.type-word[data-held] .type-beat { transition: color 260ms ease, text-shadow 260ms ease; }
+.type-word[data-held] .type-letter[data-glow],
+.type-word[data-held] .type-beat[data-glow] {
+  color: color-mix(in srgb, var(--type-highlight) 35%, #fff);
+  text-shadow: 0 0 0.25em var(--type-highlight), 0 0 0.6em color-mix(in srgb, var(--type-highlight) 60%, transparent);
 }
 .type-word.type-echo {
   color: transparent;
   text-shadow: none;
-  -webkit-text-stroke: 1.5px var(--accent);
+  -webkit-text-stroke: 1.5px var(--type-highlight);
 }
-.type-word.type-backing { color: rgb(255 255 255 / 0.92); }
-/* The second singer in a duet: a touch of the accent in their words. */
-.type-line.is-alt .type-word:not(.is-emphasis):not(.type-echo) { color: color-mix(in srgb, var(--accent) 28%, #fff); }
+.type-word.type-backing { color: color-mix(in srgb, var(--type-text) 92%, transparent); }
+/* The second singer in a duet: a touch of the highlight in their words. */
+.type-line.is-alt .type-word:not(.is-emphasis):not(.type-echo) { color: color-mix(in srgb, var(--type-highlight) 28%, var(--type-text)); }
 .type-letter { display: inline-block; white-space: pre; transform-origin: 50% 60%; }
 .type-beat { display: inline-block; white-space: pre; transform-origin: 50% 80%; }
+
+/* ---- Immersive: typography style panel ------------------------------------------------ */
+.type-style-panel {
+  position: absolute;
+  left: 24px;
+  bottom: 120px;
+  z-index: 6;
+  display: grid;
+  gap: 12px;
+  width: min(400px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 16px;
+  background: rgb(22 19 20 / 0.88);
+  color: #e9e2de;
+  font-size: 13px;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+}
+.type-style-head { display: flex; align-items: center; justify-content: space-between; }
+.type-style-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.type-style-head .ghost-icon { width: 30px; height: 30px; color: #e9e2de; }
+.type-style-row { display: grid; grid-template-columns: 86px 1fr; align-items: center; gap: 10px; }
+.type-style-row > span:first-child { color: rgb(233 226 222 / 0.7); }
+.type-style-row .segmented { justify-self: start; }
+.type-style-colors { grid-template-columns: 86px auto auto; justify-content: start; }
+.type-style-color { display: inline-flex; align-items: center; gap: 8px; }
+.type-style-panel .color-field { background: rgb(255 255 255 / 0.06); color: rgb(233 226 222 / 0.8); }
+.type-style-note { margin: -4px 0 0 96px; color: rgb(233 226 222 / 0.6); }
+.type-style-fonts > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-style-fonts button {
+  padding: 5px 10px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 999px;
+  background: transparent;
+  color: #e9e2de;
+  font-size: 13px;
+}
+.type-style-fonts button[aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
+.type-style-foot { display: flex; justify-content: flex-end; }
+
+/* Album page: release date, length and copyright under the songs. */
+.album-footnotes { display: grid; gap: 2px; margin: 24px 0 8px; color: var(--muted); font-size: 12.5px; }
+
+/* Phones: with Queue, Lyrics or Info open, the player card above stays put; only the open view scrolls. */
+.product-shell[data-layout='compact'] .now-playing[data-sheet]:not([data-sheet='none']) .np-player {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.product-shell[data-layout='compact'] .np-context-body { overscroll-behavior: contain; }
+
+/* ---- Player "…" menu: the song's actions and the player's settings, as one list ---------- */
+.context-menu.player-menu {
+  z-index: 1100;
+  min-width: 260px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  animation: dialog-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.context-menu button:hover:not(:disabled) { background: var(--control-hover); }
+.context-menu button:disabled { color: var(--faint); }
+.context-menu button:disabled .icon { color: var(--faint); }
+.menu-sub { position: relative; }
+.menu-sub > button[aria-expanded='true'] { background: var(--control-hover); }
+.menu-sub > button > span:first-of-type { flex: 1; }
+.menu-value { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.menu-sub > button > .icon:last-child { width: 15px; height: 15px; margin-left: -4px; }
+.context-menu.menu-flyout {
+  position: absolute;
+  top: -6px;
+  left: calc(100% + 8px);
+  min-width: 0;
+  padding: 8px;
+  animation: dialog-in 120ms ease both;
+}
+.context-menu.menu-flyout[data-flip] { left: auto; right: calc(100% + 8px); }
+.menu-flyout .lyrics-offset { background: var(--surface-2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.menu-flyout .lyrics-offset button { width: auto; padding: 0; justify-content: center; }
+.context-menu.menu-flyout .menu-check { min-width: 120px; justify-content: space-between; padding: 7px 10px; font-variant-numeric: tabular-nums; }
+.context-menu.menu-flyout .menu-check[aria-checked='true'] { color: var(--accent); }
+.context-menu.menu-flyout .menu-check .icon { color: var(--accent); }
+
+/* Pinned playlists in the sidebar: a small pin after the name (expanded sidebar only). */
+.nav-pin { display: none; margin-left: auto; color: var(--muted); }
+.nav-pin .icon { width: 14px; height: 14px; }
+.side-nav[data-expanded] .nav-pin { display: inline-flex; }
+
+/* ---- Theater song view, narrow ---------------------------------------------------- */
+/* Below this width the cover and the lyrics squeeze each other. The cover and caption
+   step aside, the lyrics take the width, and the song is named in a header at the top
+   that comes and goes with the controls. */
+.vt-head { display: none; }
+@container (max-width: 960px) {
+  .vt-stage[data-immersive] .vt-cover[data-layout='split'],
+  .vt-stage[data-immersive] .vt-caption[data-layout='split'] { opacity: 0; pointer-events: none; }
+  .vt-stage[data-immersive] .vt-lyrics { left: 7%; right: 7%; top: 72px; }
+  .vt-stage[data-immersive] .vt-head {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 150px 36px 20px;
+    color: #fff;
+    background: linear-gradient(180deg, #0a0808b3 0%, #0a080800 100%);
+    transition: opacity 200ms ease;
+    animation: player-in 320ms ease both;
+  }
+}
+.vt-head > .track-artwork, .vt-head > .artwork-fallback {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px #0008;
+}
+.vt-head-text { display: grid; min-width: 0; }
+.vt-head-text h2 {
+  font-family: var(--heading); font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vt-head-text p { margin-top: 2px; color: #ffffffb8; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-head .inline-link { color: inherit; }
+.video-theater[data-controls-hidden] .vt-head { opacity: 0; pointer-events: none; }
+.vt-stage.vt-flying .vt-head { opacity: 0; transition: none; }
+
+/* ---- Narrow window: sides on rails, an opened side lies over the page ---------------- */
+/* useTightLayout sets data-tight when the page would be squeezed below a usable width.
+   The columns stay at rail width; an opened side is drawn wider than its column, over the
+   page, with a scrim that closes it. */
+.over-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: #000000b8;
+  animation: scrim-fade 180ms ease both;
+}
+@keyframes scrim-fade { from { opacity: 0; } }
+.product-shell[data-nav-over] .side-nav {
+  position: relative;
+  z-index: 30;
+  /* Half the window. */
+  width: calc(50vw - var(--gap));
+  box-shadow: 0 18px 60px #000a, 0 0 0 1px rgb(var(--ink) / 0.06);
+  animation: over-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* Half the window; the column itself stays on its rail. */
+.product-shell[data-player-over] { --player-w: calc(50vw - var(--gap)); }
+.product-shell[data-player-over] .player-panel { z-index: 30; overflow: visible; }
+.product-shell[data-player-over] .now-playing:not(.now-playing-mini) {
+  filter: drop-shadow(0 18px 40px #0009);
+  animation: over-in-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes over-in-left { from { transform: translateX(-24px); opacity: 0.4; } }
+@keyframes over-in-right { from { transform: translateX(24px); opacity: 0.4; } }
+
+/* ---- Mix covers: the first song's art with the mix's name over it ------------------ */
+.art.art-mix { container-type: inline-size; background: #1d1a19; }
+.art-mix::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #00000059 0%, #0000002e 55%, #00000014 100%);
+  pointer-events: none;
+}
+.art-mix img { transition: opacity 240ms ease; }
+.art-mix:not([data-ready]) img { opacity: 0; }
+.art-mix-title {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 10%;
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--heading);
+  font-size: 15cqw;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px #0006, 0 4px 18px #0009;
+  overflow-wrap: anywhere;
+}
+/* Small art (list rows, the sidebar) has no room for words. */
+@container (max-width: 72px) { .art-mix-title { display: none; } }
+
+/* ---- Queue: drag to reorder -------------------------------------------------------- */
+.queue-list li { position: relative; }
+.queue-list li[draggable='true'] > button { cursor: grab; }
+.queue-list li[data-dragging] { opacity: 0.4; }
+.queue-list li[data-drop]::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.queue-list li[data-drop='before']::before { top: -1px; }
+.queue-list li[data-drop='after']::before { bottom: -1px; }
+
+/* Video cards (artist Videos / Live performances): 16:9 covers, wider cards. */
+.card-grid-wide { grid-template-columns: repeat(auto-fill, 236px); }
+.card-grid-wide .media-card .art { aspect-ratio: 16 / 9; }
+.product-shell[data-layout='compact'] .card-grid-wide { grid-template-columns: minmax(0, 1fr); }
+.card-row.card-row-wide { grid-auto-columns: 236px; }
+.card-row.card-row-wide .media-card .art { aspect-ratio: 16 / 9; }
+.card-row.card-row-round { grid-auto-columns: 148px; }

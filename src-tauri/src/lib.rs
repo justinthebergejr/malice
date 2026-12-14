@@ -13,6 +13,7 @@ mod media_server;
 mod sidecar;
 mod music;
 mod music_actions;
+mod snap_layouts;
 mod lyrics;
 mod keylock;
 mod integrations;
@@ -86,6 +87,12 @@ async fn artwork_read(url: String) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         artwork::read_image(&url).map(tauri::ipc::Response::new)
     }).await.map_err(|_| "Artwork task failed".to_string())?
+}
+
+/// Windows 11: the Snap Layouts flyout, for the title bar's own maximize button.
+#[tauri::command]
+fn window_snap_layouts(window: tauri::WebviewWindow) -> Result<(), String> {
+    snap_layouts::show(&window)
 }
 
 #[tauri::command]
@@ -200,6 +207,14 @@ async fn music_radio(state: State<'_, account::AccountState>, video_id: String) 
         .await.map_err(|_| "Music task failed".to_string())?
 }
 
+/// A mix (RD…) as a queue: artist mixes and radios can't be browsed as pages.
+#[tauri::command]
+async fn music_watch_playlist(state: State<'_, account::AccountState>, playlist_id: String) -> Result<Vec<music::Item>, String> {
+    let session = state.session();
+    tauri::async_runtime::spawn_blocking(move || music::watch_playlist(&playlist_id, session.as_ref().map(|s| s.auth())))
+        .await.map_err(|_| "Music task failed".to_string())?
+}
+
 /// A song's square album cover, for lists that only carry its video thumbnail, or null.
 #[tauri::command]
 async fn music_cover(video_id: String) -> Result<Option<String>, String> {
@@ -241,6 +256,23 @@ async fn lyrics_token_set(token: Option<String>) -> Result<bool, String> {
 }
 
 /// Whether a Musixmatch token is saved. The token itself never goes to the webview.
+/// The listener's Spicy Lyrics key: saved in the OS credential store, never sent back. With
+/// `None` it is removed. Answers whether a key is set and whether Spotify (for the track
+/// lookup) is configured.
+#[tauri::command]
+async fn lyrics_spicy_set(key: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        lyrics::set_spicy_key(key.as_deref().filter(|k| !k.trim().is_empty()))?;
+        Ok(serde_json::json!({ "saved": lyrics::has_spicy_key(), "spotify": lyrics::spotify_configured(), "fromEnv": lyrics::spicy_key_from_env() }))
+    }).await.map_err(|_| "Lyrics task failed".to_string())?
+}
+
+#[tauri::command]
+async fn lyrics_spicy_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| serde_json::json!({ "saved": lyrics::has_spicy_key(), "spotify": lyrics::spotify_configured(), "fromEnv": lyrics::spicy_key_from_env() }))
+        .await.map_err(|_| "Lyrics task failed".to_string())
+}
+
 #[tauri::command]
 async fn lyrics_token_status() -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(lyrics::has_user_token).await.map_err(|_| "Lyrics task failed".to_string())
@@ -710,6 +742,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_snap_layouts,
             music_search,
             music_collection,
             music_library,
@@ -717,6 +750,7 @@ pub fn run() {
             music_home,
             music_video_for,
             music_radio,
+            music_watch_playlist,
             music_cover,
             artist_logo,
             discord_presence,
@@ -739,6 +773,8 @@ pub fn run() {
             lyrics_for,
             lyrics_token_set,
             lyrics_token_status,
+            lyrics_spicy_set,
+            lyrics_spicy_status,
             video_stream,
             account_profile,
             account_status,

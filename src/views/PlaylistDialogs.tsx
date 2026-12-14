@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { coverFromFile, pickImage } from '../core/library/customCovers';
 import type { MusicItem } from '../core/music/types';
 import { MAX_PLAYLIST_DESCRIPTION, MAX_PLAYLIST_TITLE, type Privacy } from '../core/platform/accountActions';
 import { Dialog } from './Dialog';
@@ -14,26 +15,40 @@ const PRIVACY: { value: Privacy; label: string }[] = [
 ];
 
 /** New playlist, or the details of one the account owns. */
-export function PlaylistForm({ mode, initial, onCancel, onSave, onOpenCover }: {
+export function PlaylistForm({ mode, initial, onCancel, onSave, cover }: {
   mode: 'create' | 'edit';
   initial?: Partial<PlaylistFields>;
   onCancel: () => void;
-  onSave: (fields: PlaylistFields) => Promise<void>;
-  /** Opens the playlist on YouTube Music, where a custom cover can be uploaded. */
-  onOpenCover?: () => void;
+  /** `cover` is a new Malice-only cover, null to drop the custom one, undefined when unchanged. */
+  onSave: (fields: PlaylistFields, cover?: string | null) => Promise<void>;
+  /** The current cover, and whether it's one picked in Malice. Shows the cover editor. */
+  cover?: { art: ReactNode; original: ReactNode; custom: boolean };
 }) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [privacy, setPrivacy] = useState<Privacy>(initial?.privacy ?? 'PRIVATE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [newCover, setNewCover] = useState<string | null | undefined>(undefined);
   const ready = title.trim().length > 0 && !busy;
+  const custom = newCover === undefined ? cover?.custom ?? false : newCover !== null;
+
+  const chooseCover = async () => {
+    const file = await pickImage();
+    if (!file) return;
+    try {
+      setNewCover(await coverFromFile(file));
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message.length < 80 ? failure.message : 'Could not read that image');
+    }
+  };
 
   const save = () => {
     if (!ready) return;
     setBusy(true);
     setError(null);
-    onSave({ title: title.trim(), description: description.trim(), privacy }).catch((failure: unknown) => {
+    onSave({ title: title.trim(), description: description.trim(), privacy }, newCover).catch((failure: unknown) => {
       setBusy(false);
       setError(failure instanceof Error ? failure.message : 'Playlist not updated');
     });
@@ -41,12 +56,30 @@ export function PlaylistForm({ mode, initial, onCancel, onSave, onOpenCover }: {
 
   return (
     <Dialog title={mode === 'create' ? 'New playlist' : 'Edit details'} onClose={onCancel} onSubmit={save} busy={busy}
+      wide={cover !== undefined}
       actions={<>
         <button type="button" className="button-tonal" onClick={onCancel} disabled={busy}>Cancel</button>
         <button type="submit" className="button-accent" disabled={!ready}>
           {busy && <span className="inline-spinner" aria-hidden="true" />}{mode === 'create' ? 'Create' : 'Save'}
         </button>
       </>}>
+      <div className={cover ? 'edit-layout' : 'edit-fields'}>
+      {cover && (
+        <div className="edit-cover">
+          <button type="button" className="edit-cover-art" onClick={() => void chooseCover()} disabled={busy}
+            aria-label={custom ? 'Change cover' : 'Choose cover'}>
+            {newCover ? <span className="art art-large"><img src={newCover} alt="" /></span>
+              : newCover === null ? cover.original : cover.art}
+            <span className="edit-cover-badge" aria-hidden="true"><Icon name="edit" /></span>
+          </button>
+          {custom && (
+            <button type="button" className="field-link" onClick={() => setNewCover(null)} disabled={busy}>
+              Use YouTube Music cover
+            </button>
+          )}
+        </div>
+      )}
+      <div className="edit-fields">
       <label className="field">
         <span>Name</span>
         <input value={title} maxLength={MAX_PLAYLIST_TITLE} onChange={(event) => setTitle(event.target.value)} required />
@@ -65,11 +98,8 @@ export function PlaylistForm({ mode, initial, onCancel, onSave, onOpenCover }: {
           ))}
         </div>
       </fieldset>
-      {onOpenCover && (
-        <button type="button" className="field-link" onClick={onOpenCover}>
-          <Icon name="external" />Change cover on YouTube Music
-        </button>
-      )}
+      </div>
+      </div>
       {error && <p className="field-error" role="alert">{error}</p>}
     </Dialog>
   );

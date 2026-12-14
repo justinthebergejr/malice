@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { MusicItem } from '../../core/music/types';
 import { LIKED_SONGS, type LibrarySection, type SectionState } from '../../features/library/useAccountLibrary';
 import type { LibraryTab } from '../../features/navigation/useNavigation';
+import { pinKey, usePins, withPinsFirst } from '../../features/library/pins';
 import {
   CardGrid, FilterField, LayoutToggle, LikedArt, MediaCard, PrimaryActions, Segmented, SelectMenu, Status,
   TrackList, countLabel, subtitleFor, totalDuration, type Layout,
@@ -21,13 +22,16 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
   const [sort, setSort] = useState<Sort>('recent');
   const [layout, setLayout] = useState<Layout>('grid');
   const section = sections[tab];
+  const pins = usePins();
 
   const items = useMemo(() => {
     const needle = filter.trim().toLocaleLowerCase();
     const matching = needle ? section.items.filter((item) =>
       `${item.title} ${item.artist} ${item.album ?? ''}`.toLocaleLowerCase().includes(needle)) : section.items;
-    return sort === 'name' ? [...matching].sort((a, b) => a.title.localeCompare(b.title)) : matching;
-  }, [filter, section.items, sort]);
+    const sorted = sort === 'name' ? [...matching].sort((a, b) => a.title.localeCompare(b.title)) : matching;
+    // Pinned playlists stay on top, whatever the sort.
+    return tab === 'playlists' ? withPinsFirst(sorted, pins) : sorted;
+  }, [filter, pins, section.items, sort, tab]);
 
   const count = (key: LibrarySection) => sections[key].loaded
     ? countLabel(sections[key].items.length + (key === 'playlists' ? 1 : 0), Boolean(sections[key].continuation)) : null;
@@ -86,7 +90,9 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
             <CardGrid label={tab} round={tab === 'artists'}>
               {tab === 'playlists' && !filter && <LikedCard count={count('songs')} />}
               {items.map((item) => (
-                <MediaCard key={item.id} item={item} round={tab === 'artists'} subtitle={subtitleFor(item)} />
+                <MediaCard key={item.id} item={item} round={tab === 'artists'}
+                  subtitle={tab === 'playlists' && pins.includes(pinKey(item.id))
+                    ? ['Pinned', subtitleFor(item)].filter(Boolean).join(' · ') : subtitleFor(item)} />
               ))}
             </CardGrid>
           ) : (

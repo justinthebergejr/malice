@@ -10,6 +10,7 @@ import { Icon, PlayingBars, type IconName } from './Icon';
 import { useMusic } from './MusicContext';
 import { browseMusic } from '../core/platform/music';
 import { useCover } from '../features/library/useCover';
+import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
 
 /** Remote cover with a quiet fallback. Never substitutes invented art. */
 export function Artwork({ url, round, large, icon = 'album', className, fallback }: {
@@ -83,19 +84,24 @@ export function LikedArt() {
   return <span className="art art-liked" aria-hidden="true"><Icon name="heart-filled" /></span>;
 }
 
-export function MediaCard({ item, subtitle, art, round }: {
+export function MediaCard({ item, subtitle, art, round, onOpen }: {
   item: MusicItem; subtitle: ReactNode; art?: ReactNode; round?: boolean;
+  /** Replaces opening the item (e.g. play a music video as video). */
+  onOpen?: () => void;
 }) {
   const music = useMusic();
+  const covers = useCustomCovers();
   const playable = item.kind === 'album' || item.kind === 'playlist';
   return (
     <div className={`media-card${round ? ' media-card-round' : ''}`} role="listitem"
       onContextMenu={(event) => music.menu(event, item)}>
       <div className="media-card-art">
-        <button type="button" className="media-card-open" onClick={() => music.open(item)}
+        <button type="button" className="media-card-open" onClick={() => (onOpen ? onOpen() : music.open(item))}
           aria-label={`Open ${item.title}`}>
-          {art ?? <Artwork url={item.artUrl} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
-            fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />}
+          {art ?? (isMix(item) && !hasCustomCover(item, covers)
+            ? <MixArt id={item.id} title={item.title} />
+            : <Artwork url={artFor(item, covers)} round={round} icon={item.kind === 'artist' ? 'artist' : 'album'}
+              fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />)}
         </button>
         {playable && <button type="button" className="card-play" aria-label={`Play ${item.title}`}
           disabled={!music.canPlay} onClick={() => music.playCollection(item)}><Icon name="play" /></button>}
@@ -135,6 +141,53 @@ function collageFor(id: string): Promise<string[]> {
   return job;
 }
 
+/**
+ * Mixes and radios YouTube builds for the listener (My Mix, Discover Mix, song and artist
+ * radio: playlist ids starting RD). Its own curated playlists (RDCLAK…) come with designed
+ * covers and keep them.
+ */
+export function isMix(item: Pick<MusicItem, 'id' | 'kind'>): boolean {
+  const id = item.id.replace(/^VL/u, '');
+  return item.kind === 'playlist' && id.startsWith('RD') && !id.startsWith('RDCLAK');
+}
+
+function hasCustomCover(item: Pick<MusicItem, 'id'>, covers: Readonly<Record<string, string>>): boolean {
+  return Boolean(covers[item.id.replace(/^VL/u, '')]);
+}
+
+/**
+ * A mix's cover: its first song's art with the mix's name set over it, the way YouTube
+ * Music's curated playlists look. Loaded once the card scrolls into view.
+ */
+export function MixArt({ id, title, large = false, firstArt }: {
+  id: string; title: string; large?: boolean;
+  /** The first song's art when the page already has it (no lookup then). */
+  firstArt?: string | null;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [found, setUrl] = useState<string | null | undefined>(undefined);
+  const known = firstArt !== undefined ? safeArtworkUrl(firstArt) : undefined;
+  const url = known !== undefined ? known : found;
+  useEffect(() => {
+    const element = box.current;
+    if (!element || known !== undefined) return;
+    let active = true;
+    const load = () => { void collageFor(id).then((found) => { if (active) setUrl(found[0] ?? null); }); };
+    if (typeof IntersectionObserver !== 'function') { load(); return () => { active = false; }; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); load(); }
+    }, { rootMargin: '200px' });
+    observer.observe(element);
+    return () => { active = false; observer.disconnect(); };
+  }, [id, known]);
+  return (
+    <span ref={box} className={`art art-mix${large ? ' art-large' : ''}`} aria-hidden="true" data-ready={url ? true : undefined}>
+      {url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" /> : url === null ? <Icon name="album" /> : null}
+      <span className="art-mix-title">{title}</span>
+    </span>
+  );
+}
+
 /** Cover for a playlist or mix YouTube sends without one: a 2x2 of its songs' art,
  *  loaded once the card scrolls into view. */
 function CollageArt({ id }: { id: string }) {
@@ -162,14 +215,15 @@ function CollageArt({ id }: { id: string }) {
   );
 }
 
-export function CardGrid({ children, round, label }: { children: ReactNode; round?: boolean; label: string }) {
-  return <div className={`card-grid${round ? ' card-grid-round' : ''}`} role="list" aria-label={label}>{children}</div>;
+export function CardGrid({ children, round, wide, label }: { children: ReactNode; round?: boolean; wide?: boolean; label: string }) {
+  return <div className={`card-grid${round ? ' card-grid-round' : ''}${wide ? ' card-grid-wide' : ''}`} role="list" aria-label={label}>{children}</div>;
 }
 
 export function subtitleFor(item: MusicItem): string {
   switch (item.kind) {
     case 'album': return [item.artist, item.detail].filter(Boolean).join(' · ') || 'Album';
-    case 'playlist': return ['Playlist', item.artist].filter(Boolean).join(' · ');
+    // YouTube sometimes sends "Playlist • YouTube Music" as the author: don't say Playlist twice.
+    case 'playlist': return /^playlist\b/iu.test(item.artist) ? item.artist.replace(/^playlist\s*[•·]\s*/iu, 'Playlist · ') : ['Playlist', item.artist].filter(Boolean).join(' · ');
     case 'artist': return item.detail || item.artist || 'Artist';
     default: return item.artist || 'Unknown artist';
   }
@@ -186,6 +240,7 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
   extraMenu?: (item: MusicItem, index: number) => MenuEntry[];
 }) {
   const music = useMusic();
+  const covers = useCustomCovers();
   useRatingsVersion();
   // Only show columns some row has data for: some playlists carry no album names and
   // plain channel uploads no durations or play counts. A placeholder shows the usual set.
@@ -234,7 +289,7 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
                 aria-label={`${item.kind === 'song' ? 'Play' : 'Open'} ${item.title}`}><Icon name="play" /></button>
             </span>
             <span className="col-title" role="cell">
-              <Artwork url={item.artUrl} round={item.kind === 'artist'} />
+              <Artwork url={artFor(item, covers)} round={item.kind === 'artist'} />
               <span className="title-stack">
                 <span className="row-title" title={item.title}>{item.title}</span>
                 <span className="row-subtitle">{item.available

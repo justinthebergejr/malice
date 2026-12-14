@@ -43,6 +43,10 @@ png = "0.18"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[target.'cfg(windows)'.dependencies]
+# Snap Layouts on hover over the title bar's maximize button.
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

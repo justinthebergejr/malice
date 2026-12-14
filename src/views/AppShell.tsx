@@ -10,7 +10,8 @@ export { Icon } from './Icon';
  * Shared product frame: title bar, navigation, main panel, and the persistent player.
  */
 export function AppShell({ children, player, titleBar, nav, overlay, palette = CORAL_PALETTE,
-  navExpanded = false, playerCollapsed = false, compact = false, playerOpen = false, miniPlayer, artworkInspired = false }: {
+  navExpanded = false, playerCollapsed = false, compact = false, playerOpen = false, miniPlayer, artworkInspired = false,
+  tight = false, navOver = false, playerOver = false, onCloseOver }: {
   children: ReactNode; player: ReactNode; titleBar?: ReactNode; nav?: ReactNode;
   overlay?: ReactNode; palette?: ArtworkPalette;
   navExpanded?: boolean; playerCollapsed?: boolean;
@@ -20,6 +21,8 @@ export function AppShell({ children, player, titleBar, nav, overlay, palette = C
   miniPlayer?: ReactNode;
   /** Cover Art Inspired enables the shared animated cover-color background. */
   artworkInspired?: boolean;
+  /** Narrow window: sides on rails; an opened side lies over the page (`navOver`/`playerOver`). */
+  tight?: boolean; navOver?: boolean; playerOver?: boolean; onCloseOver?: () => void;
 }) {
   const gradient = artworkInspired ? palette.gradient ?? NEUTRAL_GRADIENT : NEUTRAL_GRADIENT;
   const style = {
@@ -32,6 +35,7 @@ export function AppShell({ children, player, titleBar, nav, overlay, palette = C
     <div className="product-shell" style={style} data-nav={navExpanded ? 'expanded' : 'rail'}
       data-player={playerCollapsed ? 'mini' : 'full'} data-mac={macTrafficLights() || undefined}
       data-layout={compact ? 'compact' : undefined} data-player-open={compact && playerOpen ? true : undefined}
+      data-tight={tight || undefined} data-nav-over={navOver || undefined} data-player-over={playerOver || undefined}
       data-artwork-inspired={artworkInspired || undefined}
       data-ambient={artworkInspired && palette.gradient ? true : undefined}>
       <AmbientBackground className="shell-ambient" />
@@ -39,6 +43,7 @@ export function AppShell({ children, player, titleBar, nav, overlay, palette = C
       {nav}
       {titleBar}
       <main className="workspace" id="main-content" tabIndex={-1}>{children}</main>
+      {(navOver || playerOver) && <div className="over-scrim" aria-hidden="true" onClick={onCloseOver} />}
       <aside className="player-panel" aria-label="Now Playing"
         style={artworkInspired && palette.glow ? { '--player-glow': `url("${palette.glow}")` } as CSSProperties : undefined}
         hidden={compact && !playerOpen ? true : undefined}>

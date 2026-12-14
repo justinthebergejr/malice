@@ -16,6 +16,20 @@ export const minimizeWindow = () => getCurrentWindow().minimize();
 export const toggleMaximizeWindow = () => getCurrentWindow().toggleMaximize();
 export const closeWindow = () => getCurrentWindow().close();
 
+const isWindows = typeof navigator !== 'undefined' && /Windows/u.test(navigator.userAgent);
+/**
+ * Windows 11 shows its Snap Layouts flyout over a real maximize button only. Hovering
+ * Malice's own maximize button asks for it after a short pause, as the native button does.
+ * Returns the cleanup for when the pointer leaves first.
+ */
+export function snapLayoutsOnHover(): () => void {
+  if (!isTauri() || !isWindows) return () => undefined;
+  const timer = window.setTimeout(() => {
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('window_snap_layouts')).catch(() => undefined);
+  }, 450);
+  return () => window.clearTimeout(timer);
+}
+
 export async function setFullscreenWindow(fullscreen: boolean): Promise<void> {
   if (isTauri()) {
     await getCurrentWindow().setFullscreen(fullscreen);
