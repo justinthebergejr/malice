@@ -112,7 +112,7 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
             </p>
           ) : (
             <p data-loading={page ? undefined : true}>
-              {[item.artist, trackCountDetail(item.detail) ? null : item.detail,
+              {[withoutTrackCount(item.artist), withoutTrackCount(item.detail),
                 page ? `${countLabel(items.length, Boolean(page.continuation))} songs` : '0 songs',
                 page ? (items.length ? totalDuration(items) : null) : '0 min'].filter(Boolean).join(' · ')}
             </p>
@@ -190,6 +190,12 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
 }
 
 const PRIVACY_LABEL = { PUBLIC: 'Public', UNLISTED: 'Unlisted', PRIVATE: 'Private' } as const;
+
+/** Drop "65 tracks" pieces from a card's "atJustin • 65 tracks": the song count is shown anyway. */
+function withoutTrackCount(text: string | null | undefined): string | null {
+  const kept = (text ?? '').split(/\s+[•·]\s+/u).filter((part) => part.trim() && !trackCountDetail(part));
+  return kept.length ? kept.join(' · ') : null;
+}
 
 /** "15 tracks" from the card duplicates the song count shown next to it. */
 function trackCountDetail(detail: string | null | undefined): boolean {
