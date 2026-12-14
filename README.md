@@ -78,13 +78,13 @@ their own sign-in or keys in Settings. Keys are stored in your system's keychain
 
 | Platform | Status |
 |---|---|
-| Windows 10/11 x64 | ✅ Supported |
-| Windows 11 on ARM | ✅ Supported |
-| macOS, Apple Silicon | ✅ Supported |
-| macOS, Intel | ❌ Not built |
-| Linux | ⚠️ Not tested or released |
-| Web (self-hosted) | 🧪 Experimental, see [docs/web.md](docs/web.md) |
-| Android, iOS | 🚧 In progress |
+| Windows 10/11 x64 |  Supported |
+| Windows 11 on ARM |  Supported |
+| macOS, Apple Silicon |  Supported |
+| macOS, Intel |  Not built |
+| Linux |  Not tested or released |
+| Web (self-hosted) |  Experimental, see [docs/web.md](docs/web.md) |
+| Android, iOS |  In progress |
 
 ### Installing
 
@@ -173,3 +173,42 @@ Third-party code and licenses are listed in [`docs/third-party-notices.md`](docs
 ## License
 
 [MIT](LICENSE) © 2026 Justin Theberge Jr
+
+# The following is required for my class assignment
+
+## What We Did
+
+We built Malice, a desktop music player for Windows and macOS that uses YouTube Music as its main streaming source. You can sign in, search for songs, manage your library, and create playlists.
+
+We also added features that change how you listen to music on your desktop.
+
+- Follow synchronized lyrics as a song plays.
+- Open theater mode to focus on the album artwork and lyrics.
+- Match the player’s colors to the current album cover in light or dark mode.
+- Adjust the interface size to fit your screen.
+- Share what you’re listening to through Discord Rich Presence.
+
+## Why We Did It
+
+We wanted more control over how our music player looked and felt. We liked the idea of keeping our YouTube Music libraries while combining some of our favorite features from different music apps. For example, we wanted the colors to change with each album while keeping the lyrics and playback controls easy to read.
+
+Building Malice also gave us a chance to learn how desktop apps handle audio playback, connect to online services, and work across operating systems.
+
+## How We Did It
+
+We started with basic playback. Once we could play a song, we added features like library management, synchronized lyrics, and themes based on album artwork.
+
+We built the interface with React and TypeScript. We used Rust for native desktop features and Tauri to connect the interface to the Rust code and package the app for Windows and macOS.
+
+We tested the app as we used it. For example, we noticed that some light album covers produced very dark themes and that lyrics could overlap the song title. We adjusted how the player uses colors from the artwork and checked the layout at several display scales.
+
+We primarily used Claude Opus 5.5 to help write code, debug issues, and explore ways to implement features. We decided what to build, tested the results, and refined the app based on what we found.
+
+We used GitHub for version control and GitHub Actions to build and publish installers for Windows and macOS.
+
+## Team Contributions
+
+We worked together on development, testing, and design. One of us created the presentation slides. The other gathered the information for the slides and prepared the live app walkthrough.
+
+We did most of the development together on one computer so we could use a paid Claude subscription. We committed most of our work through one GitHub account, so the commit history alone doesn’t show how much each of us contributed.
+
