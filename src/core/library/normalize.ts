@@ -1,6 +1,7 @@
 import { LIBRARY_VERSION, defaultSettings, emptyLibrary, isRecord } from './types';
 import type { Library, Playlist, Settings, Track } from './types';
 import { EQ_GAIN_COUNT } from './types';
+import { isJellyfinTrackId } from './ids';
 
 /**
  * Turn anything that came off disk into a valid Library.
@@ -50,9 +51,10 @@ function normalizeTrack(value: unknown): Track | null {
   const id = nonEmptyString(value.id);
   if (!id) return null;
 
-  const source = value.source === 'youtube' || value.source === 'local' ? value.source : null;
+  const source = value.source === 'youtube' || value.source === 'local' || value.source === 'jellyfin' ? value.source : null;
   if (!source) return null;
   if (source === 'youtube' && !id.startsWith('yt:')) return null;
+  if (source === 'jellyfin' && !isJellyfinTrackId(id)) return null;
   if (source === 'local' && !id.startsWith('local:')) return null;
 
   return {

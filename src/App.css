@@ -328,7 +328,8 @@ h1, h2, h3, p { margin: 0; }
 .logo-wordmark { position: absolute; left: 12px; top: 8.6px; width: 100.8px; height: 24.3px; }
 /* Transforms on SVG paths are in font units here: 400 units is about 13px. */
 .logo-rest { opacity: 0; transform: translateX(-400px); transition: opacity 160ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.side-nav[data-expanded] .logo-tile { width: 128px; }
+/* 12px either side of the 100.8px word, so "malice" sits centered like the "m" does. */
+.side-nav[data-expanded] .logo-tile { width: 124.8px; }
 .side-nav[data-expanded] .logo-rest { opacity: 1; transform: none; transition-delay: 40ms, 0ms; }
 .nav-main, .nav-footer { display: flex; flex-direction: column; gap: 6px; }
 .nav-footer { margin-top: auto; padding-top: 8px; }
@@ -458,25 +459,31 @@ h1, h2, h3, p { margin: 0; }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: -6px; }
 .toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .segmented {
+  /* Same box as the Sort / Source menus beside it: height, hairline, fill and type. */
   display: inline-flex;
   align-self: flex-start;
+  align-items: center;
   gap: 2px;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--surface);
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+  background: var(--control-bg);
   max-width: 100%;
   overflow-x: auto;
 }
 .segmented button {
-  padding: 6px 13px;
+  height: 28px;
+  padding: 0 11px;
   border: 0;
   border-radius: 7px;
-  color: #cfc7c3;
-  font-size: 14px;
-  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
-.segmented button[aria-selected='true'] { color: var(--accent); background: var(--accent-row); font-weight: 600; }
+.segmented button:hover:not(:disabled):not([aria-selected='true']) { color: var(--text); background: var(--control-hover); }
+.segmented button[aria-selected='true'] { color: var(--accent); background: var(--accent-row); }
 .tab-count { margin-left: 5px; color: var(--muted); font-weight: 400; }
 .filter-field {
   display: flex;
@@ -485,15 +492,17 @@ h1, h2, h3, p { margin: 0; }
   height: 36px;
   width: 172px;
   padding: 0 12px;
+  border: 1px solid var(--hairline);
   border-radius: 9px;
-  background: var(--surface);
+  background: var(--control-bg);
   color: var(--muted);
 }
 .filter-field .icon { width: 16px; height: 16px; }
 .filter-field input { flex: 1; height: 100%; border: 0; outline: none; background: transparent; }
 .filter-field:focus-within { box-shadow: 0 0 0 1px var(--accent); }
-.layout-toggle { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface); }
-.layout-toggle button { display: grid; place-items: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: 7px; color: var(--muted); }
+.layout-toggle { display: flex; align-items: center; gap: 2px; height: 36px; padding: 3px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--control-bg); }
+.layout-toggle button { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 0; border-radius: 7px; color: var(--muted); }
+.layout-toggle button:hover:not([aria-pressed='true']) { color: var(--text); background: var(--control-hover); }
 .layout-toggle .icon { width: 17px; height: 17px; }
 .layout-toggle button[aria-pressed='true'] { color: var(--accent); background: var(--accent-row); }
 
@@ -1990,7 +1999,7 @@ h1, h2, h3, p { margin: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .field > span, .field > legend { padding: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .field > legend { margin-bottom: 6px; }
-.field input, .field textarea, .dialog-filter, .token-input input {
+.field input, .field textarea, .dialog-filter {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--hairline);
@@ -2002,7 +2011,7 @@ h1, h2, h3, p { margin: 0; }
   outline: none;
 }
 .field textarea { resize: vertical; min-height: 72px; line-height: 1.4; }
-.field input:focus, .field textarea:focus, .dialog-filter:focus, .token-input input:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.field input:focus, .field textarea:focus, .dialog-filter:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .field .segmented { align-self: flex-start; }
 .field-link {
   display: inline-flex;
@@ -2420,7 +2429,7 @@ h1, h2, h3, p { margin: 0; }
 .provider-move .icon { width: 14px; height: 14px; }
 .sync-badge { margin-left: 10px; padding: 1px 8px; border-radius: 6px; background: var(--accent-row); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 700; vertical-align: 2px; }
 .token-row .token-input { display: flex; gap: 8px; flex: 0 1 380px; }
-.token-input input { flex: 1; }
+.token-input input { flex: 1; min-width: 0; }
 @container settings (max-width: 800px) {
   .settings-page { padding-inline: 18px; gap: 18px; }
   .settings-nav button { gap: 8px; padding-inline: 10px; }
@@ -2605,12 +2614,18 @@ h1, h2, h3, p { margin: 0; }
   background: var(--accent);
   filter: brightness(1.08);
 }
-.product-shell[data-ambient] .np-tabs [role='tab'][aria-selected='true'],
-.product-shell[data-ambient] .segmented button[aria-selected='true'] {
+.product-shell[data-ambient] .np-tabs [role='tab'][aria-selected='true'] {
   color: var(--on-accent);
   background: var(--accent);
 }
-.product-shell[data-ambient] .segmented [aria-selected='true'] .tab-count { color: inherit; }
+/* Like the Sort menu over artwork: a quiet selection, not a filled accent pill. */
+.product-shell[data-ambient] .segmented { border-color: var(--control-border); }
+.product-shell[data-ambient] .segmented button:not([aria-selected='true']) { color: var(--utility-ink); }
+.product-shell[data-ambient] .segmented button[aria-selected='true'] {
+  color: var(--text);
+  background: var(--control-hover);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}
 .product-shell[data-ambient] .switch input:checked::after { background: var(--on-accent); }
 .product-shell[data-ambient] .scrubber {
   height: 6px;
@@ -2638,12 +2653,18 @@ h1, h2, h3, p { margin: 0; }
 /* ---- Settings: inputs and equalizer ------------------------------------------------- */
 .settings-row > .switch + .button-tonal { margin-left: 4px; }
 .settings-inline { display: flex; align-items: center; gap: 8px; flex: none; }
-.settings-inline-stack { flex-wrap: wrap; justify-content: flex-end; max-width: min(380px, 100%); }
-.settings-input {
+/* Several fields for one account (Last.fm, Jellyfin): one column as wide as a token row. */
+.settings-inline-stack { flex-direction: column; align-items: stretch; flex: 0 1 380px; max-width: 100%; }
+.settings-inline-stack .settings-input { width: 100%; }
+.settings-inline-stack > button { align-self: flex-end; }
+/* Every Settings text box: the display name, keys, tokens and sign-in fields. */
+.settings-input, .token-input input {
   width: 210px; height: 38px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 9px;
-  color: var(--text); background: var(--surface-2); font-size: 14px; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--surface-2); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums;
 }
-.settings-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.settings-input::placeholder, .token-input input::placeholder { color: var(--muted); }
+.token-input input { width: auto; }
+.settings-input:focus-visible, .token-input input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .settings-row-text a { color: var(--accent); }
 .settings-error { padding-bottom: 14px; color: var(--danger); }
 .settings-licenses { padding: 14px 20px; }
@@ -3195,3 +3216,25 @@ h1, h2, h3, p { margin: 0; }
 .card-row.card-row-wide { grid-auto-columns: 236px; }
 .card-row.card-row-wide .media-card .art { aspect-ratio: 16 / 9; }
 .card-row.card-row-round { grid-auto-columns: 148px; }
+
+/* ---- Menus over Cover Art Inspired ---------------------------------------------------
+ * Dropdowns, right-click menus and player options take the cover's tint and frosted glass,
+ * like the panels and controls they open from, but stay opaque enough to read over art. */
+.product-shell[data-ambient] { --menu-glass: color-mix(in oklab, var(--ambient-2) 30%, rgba(16, 16, 20, 0.86)); }
+:root[data-theme='light'] .product-shell[data-ambient] { --menu-glass: color-mix(in oklab, var(--ambient-2) 12%, rgba(255, 255, 255, 0.88)); }
+.product-shell[data-ambient] :is(.dropdown-menu, .context-menu, .player-options) {
+  border-color: var(--glass-edge);
+  background: var(--menu-glass);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  box-shadow: var(--glass-highlight), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.product-shell[data-ambient] .dropdown-menu button[aria-selected='true'] { background: var(--control-hover); }
+.product-shell[data-ambient] :is(.menu-group + .menu-group) { border-top-color: var(--glass-edge); }
+/* Toolbar boxes beside the Sort menu share its edge over artwork. */
+.product-shell[data-ambient] :is(.filter-field, .layout-toggle) { border-color: var(--control-border); }
+.product-shell[data-ambient] .layout-toggle button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--control-hover);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}

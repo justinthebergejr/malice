@@ -1,7 +1,7 @@
 import type { ArtistLink, Track } from '../library/types';
-import { youtubeTrackId } from '../library/ids';
+import { isJellyfinTrackId, jellyfinTrackId, youtubeTrackId } from '../library/ids';
 
-export type SearchKind = 'songs' | 'artists' | 'albums' | 'playlists';
+export type SearchKind = 'songs' | 'artists' | 'albums' | 'playlists' | 'videos';
 export type CollectionKind = 'album' | 'playlist';
 export type LibraryKind = 'playlists' | 'artists' | 'albums';
 export interface MusicItem {
@@ -76,15 +76,24 @@ export interface MusicPage {
 /** Browsing is metadata-only. Audio is resolved lazily by the existing player. */
 /** The Music item for a YouTube track (for menus about the song playing); null for local files. */
 export function trackItem(track: Track): MusicItem | null {
-  if (track.source !== 'youtube' || !track.id.startsWith('yt:')) return null;
+  const jellyfin = track.source === 'jellyfin' && isJellyfinTrackId(track.id);
+  if (!jellyfin && (track.source !== 'youtube' || !track.id.startsWith('yt:'))) return null;
   return {
-    id: track.id.slice(3), kind: 'song', title: track.title, artist: track.artist ?? '', album: track.album,
+    id: jellyfin ? `jf-${track.id.slice(3)}` : track.id.slice(3), kind: 'song', title: track.title, artist: track.artist ?? '', album: track.album,
     durationSec: track.durationSec, artUrl: track.artUrl, artists: track.artists ?? [], albumId: track.albumId ?? null,
     detail: track.plays ?? null, available: true,
   };
 }
 
 export function musicTrack(item: MusicItem): Track {
+  if (item.kind === 'song' && item.available && /^jf-[0-9a-f]{32}$/u.test(item.id)) {
+    return {
+      id: jellyfinTrackId(item.id.slice(3)), title: item.title, artist: item.artist || null,
+      album: item.album, durationSec: item.durationSec, artUrl: item.artUrl,
+      source: 'jellyfin', filePath: null, addedAt: Date.now(),
+      artists: item.artists ?? [], albumId: item.albumId ?? null, plays: null,
+    };
+  }
   if (item.kind !== 'song' || !item.available || !/^[\w-]{11}$/u.test(item.id)) {
     throw new Error('Track unavailable');
   }

@@ -5,9 +5,17 @@ export const YOUTUBE_ARTWORK_HOSTS = [
   'i.ytimg.com', 'i1.ytimg.com', 'i2.ytimg.com', 'i3.ytimg.com', 'i4.ytimg.com', 'i5.ytimg.com', 'i6.ytimg.com', 'i7.ytimg.com', 'i8.ytimg.com', 'i9.ytimg.com', 'img.youtube.com', 'lh3.googleusercontent.com', 'lh4.googleusercontent.com', 'lh5.googleusercontent.com', 'lh6.googleusercontent.com', 'yt3.googleusercontent.com', 'yt3.ggpht.com',
 ] as const;
 
+/** `jellyfin:image/<item id>`: a cover on the listener's Jellyfin server, read through Rust. */
+const JELLYFIN_ARTWORK = /^jellyfin:image\/([0-9a-f]{32})$/u;
+
+export function jellyfinArtworkId(value: unknown): string | null {
+  return typeof value === 'string' ? JELLYFIN_ARTWORK.exec(value)?.[1] ?? null : null;
+}
+
 export function safeArtworkUrl(value: unknown): string | null {
   // A playlist cover the listener picked (made and kept by customCovers.ts).
   if (typeof value === 'string' && value.startsWith('data:') && isCustomCoverUrl(value)) return value;
+  if (jellyfinArtworkId(value)) return value as string;
   if (typeof value !== 'string' || value.length > 4096 || /[\s\u0000-\u001f\u007f]/u.test(value)) return null;
   try {
     const url = new URL(value.startsWith('//') ? `https:${value}` : value);

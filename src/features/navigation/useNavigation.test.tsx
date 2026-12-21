@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { useNavigation } from './useNavigation';
+import { sameRoute, useNavigation } from './useNavigation';
 
 it('moves back and forward and drops forward history on a new route', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -26,4 +26,10 @@ it('moves back and forward and drops forward history on a new route', async () =
   expect(nav.route).toEqual({ name: 'library', tab: 'songs' });
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+});
+
+it('treats a search in another source as a different page', () => {
+  const search = { name: 'search', query: 'x', filter: 'all' } as const;
+  expect(sameRoute(search, { ...search, source: 'music' })).toBe(true);
+  expect(sameRoute(search, { ...search, source: 'jellyfin' })).toBe(false);
 });

@@ -8,6 +8,9 @@
 
 const YOUTUBE_PREFIX = 'yt:';
 const LOCAL_PREFIX = 'local:';
+const JELLYFIN_PREFIX = 'jf:';
+/** Jellyfin item IDs are GUIDs, sent as 32 hex digits. */
+const JELLYFIN_ITEM = /^[0-9a-f]{32}$/u;
 
 export function youtubeTrackId(videoId: string): string {
   const value = videoId.trim();
@@ -22,6 +25,22 @@ export async function localTrackId(canonicalPath: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return `${LOCAL_PREFIX}${toHex(new Uint8Array(digest))}`;
+}
+
+/** `jf:<item id>` for a song on the listener's Jellyfin server. */
+export function jellyfinTrackId(itemId: string): string {
+  const value = itemId.trim().toLowerCase();
+  if (!JELLYFIN_ITEM.test(value)) throw new Error('invalid Jellyfin item id');
+  return `${JELLYFIN_PREFIX}${value}`;
+}
+
+export function isJellyfinTrackId(id: string): boolean {
+  return id.startsWith(JELLYFIN_PREFIX) && JELLYFIN_ITEM.test(id.slice(JELLYFIN_PREFIX.length));
+}
+
+export function jellyfinItemFromTrackId(id: string): string {
+  if (!isJellyfinTrackId(id)) throw new Error(`not a Jellyfin track id: ${id}`);
+  return id.slice(JELLYFIN_PREFIX.length);
 }
 
 export function isYouTubeTrackId(id: string): boolean {

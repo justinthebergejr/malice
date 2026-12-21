@@ -6,6 +6,7 @@ import './App.css';
 import { getAudioEngine } from './core/audio/AudioEngine';
 import { CanvasVisualizer } from './core/visualizer/CanvasVisualizer';
 import { importLocalTrack, keepPathsForTrack, prefetchTrackSource, resolveYouTubeTrack } from './core/platform/media';
+import { isJellyfinItemId } from './core/platform/jellyfin';
 import { cacheEvict } from './core/platform/cache';
 import { browseMusic, watchPlaylist } from './core/platform/music';
 import { copyText, musicUrl, openExternal } from './core/platform/links';
@@ -20,10 +21,12 @@ import { useAnalyserProbe } from './features/smoke/useAnalyserProbe';
 import { useToolchainStatus } from './features/smoke/useToolchainStatus';
 import { INITIAL_CHECKS, type Check, type CheckState } from './features/smoke/checks';
 import { useYouTubeAccount } from './features/account/useYouTubeAccount';
+import { useJellyfin } from './features/jellyfin/useJellyfin';
+import { JellyfinPage } from './views/pages/JellyfinPage';
 import { LIKED_SONGS, useAccountLibrary } from './features/library/useAccountLibrary';
 import { MAX_PINS, isPinned, pinKey, togglePin, usePins, withPinsFirst } from './features/library/pins';
 import { clearCustomCover, coverFromFile, customCover, pickImage, setCustomCover } from './core/library/customCovers';
-import { useNavigation, type SearchFilter } from './features/navigation/useNavigation';
+import { useNavigation, type SearchFilter, type SearchSource } from './features/navigation/useNavigation';
 import { prefetchArtist } from './features/music/useArtist';
 import { recordPlay } from './features/music/recent';
 import { useHome } from './features/music/useHome';
@@ -90,6 +93,7 @@ export default function App() {
   const [videoView, setVideoView] = useState<VideoView>('inline');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
+  const [searchSource, setSearchSource] = useState<SearchSource>('music');
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -118,6 +122,7 @@ export default function App() {
   const native = hasBackend();
   const desktop = isTauri();
   const account = useYouTubeAccount(native);
+  const jellyfin = useJellyfin();
   const connected = account.phase === 'connected';
   const library = useAccountLibrary(connected);
   const pins = usePins();
@@ -601,7 +606,8 @@ export default function App() {
         { label: 'Play next', icon: 'queue-next', disabled: !playable, onSelect: () => enqueue(item, 'next') },
         { label: 'Add to queue', icon: 'queue', disabled: !playable, onSelect: () => enqueue(item, 'end') },
       ],
-      library: connected && item.available ? [
+      // Likes and playlists belong to the YouTube Music account, not to Jellyfin songs.
+      library: connected && item.available && !isJellyfinItemId(item.id) ? [
         { label: 'Add to playlist', icon: 'playlist-add', onSelect: () => openAddToPlaylist(item) },
         { label: liked ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: liked ? 'heart-filled' : 'heart',
           onSelect: () => toggleLike(item.id, !liked) },
@@ -658,7 +664,7 @@ export default function App() {
       const pinned = pinnable && isPinned(item.id);
       groups.push([
         { label: item.kind === 'album' ? 'Go to album' : 'Open playlist', icon: item.kind === 'album' ? 'album' : 'list', onSelect: () => openItem(item) },
-        ...(connected ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
+        ...(connected && !isJellyfinItemId(item.id) ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
         ...(pinnable ? [{
           label: pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const,
           onSelect: () => { if (togglePin(item.id) === 'full') setNotice(`Up to ${MAX_PINS} pinned playlists`); },
@@ -716,7 +722,7 @@ export default function App() {
       void resolveYouTube(text);
       return;
     }
-    go({ name: 'search', query: text, filter });
+    go({ name: 'search', query: text, filter, source: searchSource });
   };
 
 
@@ -729,6 +735,9 @@ export default function App() {
           sections={library.sections} onMore={library.more} onRetry={library.reload} connected={connected} />;
       case 'search':
         return <SearchPage query={route.query} filter={route.filter} nativeAvailable={native}
+          source={route.source === 'jellyfin' && !jellyfin.status ? 'music' : route.source ?? 'music'}
+          jellyfin={jellyfin.status !== null}
+          onSource={(value) => { setSearchSource(value); go({ ...route, source: value }, true); }}
           onFilter={(value) => { setFilter(value); go({ ...route, filter: value }, true); }} />;
       case 'artist':
         return <ArtistPage key={route.id} id={route.id} title={route.title}
@@ -738,10 +747,16 @@ export default function App() {
           onBack={() => go({ name: 'artist', id: route.id, title: route.title })} />;
       case 'collection':
         return <CollectionPage key={route.item.id} item={route.item}
-          inLibrary={library.sections.playlists.loaded
+          inLibrary={library.sections.playlists.loaded && !isJellyfinItemId(route.item.id)
             ? library.sections.playlists.items.some((entry) => entry.id.replace(/^VL/u, '') === route.item.id.replace(/^VL/u, ''))
             : null}
           onDeleted={() => go({ name: 'library', tab: 'playlists' })} />;
+      case 'jellyfin':
+        return jellyfin.status
+          ? <JellyfinPage tab={route.tab} onTab={(tab) => go({ name: 'jellyfin', tab }, true)}
+              serverName={jellyfin.status.serverName} onExpired={jellyfin.expired} />
+          : <div className="page"><header className="page-header"><h1>Jellyfin</h1></header>
+              <p className="view-status">Sign in to your server in Settings → Integrations.</p></div>;
       case 'settings':
         return <SettingsPage phase={account.phase} profile={account.profile} busy={account.busy} nativeAvailable={native}
           onConnect={() => void account.connect()} onDisconnect={() => void account.disconnect()}
@@ -866,7 +881,11 @@ export default function App() {
               : () => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
             onOpenPlaylist={(item) => { setNavOver(false); go({ name: 'collection', item }); }}
             onPlaylistMenu={(event, item) => { if (item.id !== 'LM') openMenu(event, item); }}
-            onNavigate={(target) => { setNavOver(false); go(target === 'library' ? { name: 'library', tab: 'playlists' } : { name: target }); }} />
+            jellyfin={jellyfin.status !== null}
+            onNavigate={(target) => {
+              setNavOver(false);
+              go(target === 'library' ? { name: 'library', tab: 'playlists' } : target === 'jellyfin' ? { name: 'jellyfin', tab: 'albums' } : { name: target });
+            }} />
         }
         titleBar={
           <TitleBar canBack={nav.canBack || videoView === 'theater'} canForward={nav.canForward}

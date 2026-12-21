@@ -65,6 +65,7 @@ playing. The same music in a Chrome tab used about 900 MB, and Spotify used abou
 | Integration | What it does |
 |---|---|
 | **YouTube Music** | Sign-in, library, playlists, likes, search and streaming |
+| **Jellyfin** | Sign in to your own server to browse and play its albums, artists, playlists and songs (desktop app) |
 | **Discord** | Shows what you're listening to as your Discord status |
 | **Last.fm** | Scrobbles what you play to your Last.fm account |
 | **Lyrics** | Spicy Lyrics, BiniLyrics, Musixmatch, Unison, LRCLIB, BetterLyrics and SimpMusic, tried in the order you choose |

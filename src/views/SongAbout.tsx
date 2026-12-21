@@ -40,7 +40,7 @@ export function SongAbout({ song, lyrics }: {
   if (release?.detail && /^\d{4}$/u.test(release.detail)) facts.push(['Released', release.detail]);
   if (song.plays) facts.push(['Plays', song.plays]);
   if (writers.length > 0) facts.push(['Writers', writers.join(', ')]);
-  facts.push(['Source', song.source === 'youtube' ? 'YouTube Music' : 'Local file']);
+  facts.push(['Source', song.source === 'youtube' ? 'YouTube Music' : song.source === 'jellyfin' ? 'Jellyfin' : 'Local file']);
   if (lyrics.status === 'ready' && lyrics.lyrics.lines.length > 0) {
     const sync = lyrics.lyrics.sync === 'word' ? 'word-synced' : lyrics.lyrics.sync === 'line' ? 'line-synced' : 'unsynced';
     facts.push(['Lyrics', lyrics.lyrics.source ? `${lyrics.lyrics.source}, ${sync}` : sync]);

@@ -2,15 +2,19 @@ import { useCallback, useState } from 'react';
 import type { MusicItem } from '../../core/music/types';
 
 export type LibraryTab = 'playlists' | 'songs' | 'artists' | 'albums';
+export type JellyfinTab = 'albums' | 'artists' | 'playlists' | 'songs';
+/** Where Search looks: YouTube Music (default), all of YouTube, or the Jellyfin server. */
+export type SearchSource = 'music' | 'youtube' | 'jellyfin';
 export type SearchFilter = 'all' | 'songs' | 'artists' | 'albums' | 'playlists';
 
 export type Route =
   | { name: 'home' }
   | { name: 'library'; tab: LibraryTab }
-  | { name: 'search'; query: string; filter: SearchFilter }
+  | { name: 'search'; query: string; filter: SearchFilter; source?: SearchSource }
   | { name: 'artist'; id: string; title: string }
   | { name: 'discography'; id: string; title: string; releases?: 'albums' | 'singles' }
   | { name: 'collection'; item: MusicItem }
+  | { name: 'jellyfin'; tab: JellyfinTab }
   | { name: 'settings' };
 
 const LIMIT = 50;
@@ -38,7 +42,9 @@ export function sameRoute(a: Route, b: Route): boolean {
   if (a.name !== b.name) return false;
   switch (a.name) {
     case 'library': return a.tab === (b as typeof a).tab;
-    case 'search': return a.query === (b as typeof a).query && a.filter === (b as typeof a).filter;
+    case 'jellyfin': return a.tab === (b as typeof a).tab;
+    case 'search': return a.query === (b as typeof a).query && a.filter === (b as typeof a).filter
+      && (a.source ?? 'music') === ((b as typeof a).source ?? 'music');
     case 'artist': case 'discography': return a.id === (b as typeof a).id;
     case 'collection': return a.item.id === (b as typeof a).item.id;
     default: return true;

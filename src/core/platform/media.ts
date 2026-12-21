@@ -1,5 +1,5 @@
 import { invoke } from './bridge';
-import { localTrackId, videoIdFromTrackId, youtubeTrackId } from '../library/ids';
+import { jellyfinItemFromTrackId, localTrackId, videoIdFromTrackId, youtubeTrackId } from '../library/ids';
 import type { Track } from '../library/types';
 import { safeArtworkUrl } from '../library/artwork';
 
@@ -118,18 +118,19 @@ export async function resolveTrackSource(track: Track): Promise<string> {
  * song) plays at once. Errors are ignored here; playing it later simply asks again.
  */
 export function prefetchTrackSource(track: Track | null | undefined): void {
-  if (!track || track.source !== 'youtube' || resolvedSources.has(track.id) || pending.has(track.id)) return;
+  if (!track || (track.source !== 'youtube' && track.source !== 'jellyfin') || resolvedSources.has(track.id) || pending.has(track.id)) return;
   // Not registered in `pending`: playing the song later must be free to use the full
   // download fallback, which a prefetch never does.
   resolveFresh(track, true).catch(() => undefined);
 }
 
 async function resolveFresh(track: Track, prefetch = false): Promise<string> {
-  if (track.source === 'youtube') {
-    const videoId = videoIdFromTrackId(track.id);
-    // Cache hit, else progressive stream (plays after the first chunk), else Rust falls
-    // back to the full yt-dlp download by itself.
-    const result = await invoke<StreamTrackResponse>('stream_track', { videoId, prefetch });
+  if (track.source === 'youtube' || track.source === 'jellyfin') {
+    // Cache hit, else progressive stream (plays after the first chunk). For YouTube, Rust
+    // falls back to the full yt-dlp download by itself.
+    const result = track.source === 'jellyfin'
+      ? await invoke<StreamTrackResponse>('jellyfin_stream', { id: `jf-${jellyfinItemFromTrackId(track.id)}`, prefetch })
+      : await invoke<StreamTrackResponse>('stream_track', { videoId: videoIdFromTrackId(track.id), prefetch });
     console.info(`[player] ${result.via} ready in ${result.resolveMs}ms`);
     resolvedSources.set(track.id, {
       url: result.url, path: result.path ?? null, growing: result.via !== 'cache' && result.via !== 'download',

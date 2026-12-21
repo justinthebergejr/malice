@@ -4,7 +4,7 @@ import type { MusicItem } from '../music/types';
 
 /** Canonical music.youtube.com page for an item, from validated IDs only. */
 export function musicUrl(item: Pick<MusicItem, 'id' | 'kind'>): string | null {
-  if (!/^[\w-]{1,160}$/u.test(item.id)) return null;
+  if (!/^[\w-]{1,160}$/u.test(item.id) || item.id.startsWith('jf-')) return null;
   switch (item.kind) {
     case 'song': return item.id.length === 11 ? `https://music.youtube.com/watch?v=${item.id}` : null;
     case 'playlist': return `https://music.youtube.com/playlist?list=${item.id.replace(/^VL/u, '')}`;

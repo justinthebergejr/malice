@@ -27,7 +27,7 @@ pub(crate) fn read_image(raw: &str) -> Result<Vec<u8>, String> {
     read_image_bytes(response.into_reader())
 }
 
-fn read_image_bytes(reader: impl Read) -> Result<Vec<u8>, String> {
+pub(crate) fn read_image_bytes(reader: impl Read) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     reader.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)
         .map_err(|_| "Artwork read failed")?;

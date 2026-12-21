@@ -1,9 +1,9 @@
 /** Domain types for the local library. No framework or native imports belong here. */
 
-export type TrackSource = 'youtube' | 'local';
+export type TrackSource = 'youtube' | 'local' | 'jellyfin';
 
 export interface Track {
-  /** 'yt:<videoId>' or 'local:<sha256 of canonical path>' — deterministic, never random. */
+  /** 'yt:<videoId>', 'jf:<Jellyfin item id>' or 'local:<sha256 of canonical path>' — deterministic, never random. */
   id: string;
   title: string;
   artist: string | null;

@@ -2,20 +2,32 @@ import { useState } from 'react';
 import { searchMusic } from '../../core/platform/music';
 import type { MusicPage, SearchKind } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
-import type { SearchFilter } from '../../features/navigation/useNavigation';
-import { CardGrid, MediaCard, Segmented, Status, TrackList, subtitleFor } from '../media';
+import type { SearchFilter, SearchSource } from '../../features/navigation/useNavigation';
+import { jellyfinBrowse } from '../../core/platform/jellyfin';
+import { CardGrid, MediaCard, Segmented, SelectMenu, Status, TrackList, subtitleFor } from '../media';
 
 type Results = Partial<Record<SearchKind, MusicPage>> & { failed?: string };
 const KINDS: SearchKind[] = ['songs', 'artists', 'albums', 'playlists'];
 const MAX_LOADED = 800;
 
-export function SearchPage({ query, filter, onFilter, nativeAvailable }: {
+/** One page of results from the chosen source. YouTube only has videos. */
+function searchIn(source: SearchSource, query: string, kind: SearchKind, cursor: string | null = null): Promise<MusicPage> {
+  if (source === 'jellyfin' && kind !== 'videos') return jellyfinBrowse(kind, query, cursor);
+  return searchMusic(query, source === 'youtube' ? 'videos' : kind, cursor);
+}
+
+export function SearchPage({ query, filter, onFilter, nativeAvailable, source, onSource, jellyfin }: {
   query: string; filter: SearchFilter; onFilter: (filter: SearchFilter) => void; nativeAvailable: boolean;
+  source: SearchSource; onSource: (source: SearchSource) => void;
+  /** Signed in to a Jellyfin server: offer it as a source. */
+  jellyfin: boolean;
 }) {
-  const key = nativeAvailable && query.trim() ? `${filter}:${query.trim()}` : null;
+  const youtube = source === 'youtube';
+  const key = nativeAvailable && query.trim() ? `${source}:${youtube ? 'videos' : filter}:${query.trim()}` : null;
   const { data, busy, error, retry, setData } = useLoad<Results>(key, async () => {
-    if (filter !== 'all') return { [filter]: await searchMusic(query.trim(), filter) };
-    const settled = await Promise.allSettled(KINDS.map((kind) => searchMusic(query.trim(), kind)));
+    if (youtube) return { videos: await searchIn(source, query.trim(), 'videos') };
+    if (filter !== 'all') return { [filter]: await searchIn(source, query.trim(), filter) };
+    const settled = await Promise.allSettled(KINDS.map((kind) => searchIn(source, query.trim(), kind)));
     const results: Results = {};
     settled.forEach((outcome, index) => {
       if (outcome.status === 'fulfilled') results[KINDS[index]] = outcome.value;
@@ -32,7 +44,7 @@ export function SearchPage({ query, filter, onFilter, nativeAvailable }: {
     const cursor = page.continuation;
     setMore(true);
     try {
-      const next = await searchMusic(query.trim(), kind, cursor);
+      const next = await searchIn(source, query.trim(), kind, cursor);
       const seen = new Set(page.items.map((item) => item.id));
       const added = next.items.some((item) => !seen.has(item.id));
       const continuation = !next.items.length || !added || next.continuation === cursor ? null : next.continuation;
@@ -46,23 +58,41 @@ export function SearchPage({ query, filter, onFilter, nativeAvailable }: {
   const artists = data?.artists?.items ?? [];
   const albums = data?.albums?.items ?? [];
   const playlists = data?.playlists?.items ?? [];
-  const nothing = data && !songs.length && !artists.length && !albums.length && !playlists.length;
-  const skeleton = filter === 'songs' || filter === 'all' ? 'tracks' : filter === 'artists' ? 'round-cards' : 'cards';
+  const videos = data?.videos?.items ?? [];
+  const nothing = data && !songs.length && !artists.length && !albums.length && !playlists.length && !videos.length;
+  const skeleton = youtube || filter === 'songs' || filter === 'all' ? 'tracks' : filter === 'artists' ? 'round-cards' : 'cards';
 
   return (
     <div className="page">
       <header className="page-header"><h1>{query.trim() ? `“${query.trim()}”` : 'Search'}</h1></header>
-      <Segmented label="Search category" value={filter} onChange={onFilter} options={[
-        { value: 'all', label: 'All' },
-        { value: 'songs', label: 'Songs' },
-        { value: 'artists', label: 'Artists' },
-        { value: 'albums', label: 'Albums' },
-        { value: 'playlists', label: 'Playlists' },
-      ]} />
+      <div className="library-toolbar">
+        {!youtube && <Segmented label="Search category" value={filter} onChange={onFilter} options={[
+          { value: 'all', label: 'All' },
+          { value: 'songs', label: 'Songs' },
+          { value: 'artists', label: 'Artists' },
+          { value: 'albums', label: 'Albums' },
+          { value: 'playlists', label: 'Playlists' },
+        ]} />}
+        <div className="toolbar-end">
+          <SelectMenu label="Source" value={source} onChange={onSource} options={[
+            { value: 'music', label: 'YouTube Music' },
+            { value: 'youtube', label: 'YouTube' },
+            ...(jellyfin ? [{ value: 'jellyfin' as const, label: 'Jellyfin' }] : []),
+          ]} />
+        </div>
+      </div>
       <Status busy={busy && !data} skeleton={skeleton} error={!nativeAvailable ? 'Desktop app required' : error}
         onRetry={nativeAvailable ? retry : undefined}
         empty={!query.trim() ? 'Type to search' : nothing ? 'No results' : null} />
-      {filter === 'all' ? <>
+      {youtube ? <>
+        {videos.length > 0 && <TrackList items={videos} label="Videos" showAlbum={false} />}
+        {data?.videos?.continuation && videos.length < MAX_LOADED && (
+          <button type="button" className="load-more" onClick={() => void loadMore('videos')} disabled={more}>
+            {more && <span className="inline-spinner" aria-hidden="true" />}
+            {more ? 'Loading…' : 'Show more'}
+          </button>
+        )}
+      </> : filter === 'all' ? <>
         {songs.length > 0 && <section aria-labelledby="songs-results">
           <div className="section-header"><h2 id="songs-results">Songs</h2>
             {(songs.length > 6 || Boolean(data?.songs?.continuation)) && (

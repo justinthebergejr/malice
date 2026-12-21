@@ -1,5 +1,6 @@
 import { invoke } from './bridge';
 import { safeArtworkUrl } from '../library/artwork';
+import { isJellyfinItemId, jellyfinArtist, jellyfinCollection } from './jellyfin';
 import type { ArtistLink } from '../library/types';
 import type {
   CollectionKind, HomeShelf, LibraryKind, MusicArtist, MusicHome, MusicItem, MusicPage, PlaylistHeader, SearchKind,
@@ -10,6 +11,7 @@ export async function searchMusic(query: string, kind: SearchKind, continuation:
 }
 
 export async function browseMusic(id: string, kind: CollectionKind, continuation: string | null = null): Promise<MusicPage> {
+  if (isJellyfinItemId(id)) return jellyfinCollection(id, kind, continuation);
   return musicInvoke('music_collection', { id, kind, continuation });
 }
 
@@ -20,6 +22,7 @@ export async function libraryMusic(kind: LibraryKind, continuation: string | nul
 
 /** An artist page: header, popular songs, and releases. */
 export async function artistMusic(id: string): Promise<MusicArtist> {
+  if (isJellyfinItemId(id)) return jellyfinArtist(id);
   if (!/^UC[\w-]{1,62}$/u.test(id)) throw new Error('Invalid Music artist');
   const raw = await guarded(() => invoke('music_artist', { id }));
   return parseArtist(raw);

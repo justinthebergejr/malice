@@ -9,8 +9,8 @@ use ytmapi_rs::auth::noauth::NoAuthToken;
 use ytmapi_rs::auth::AuthToken;
 use ytmapi_rs::common::{AlbumID, AlbumType, ArtistChannelID, PlaylistID, Thumbnail, YoutubeID};
 use ytmapi_rs::continuations::ParseFromContinuable;
-use ytmapi_rs::parse::SearchResultPlaylist;
-use ytmapi_rs::query::search::{AlbumsFilter, ArtistsFilter, PlaylistsFilter, SongsFilter};
+use ytmapi_rs::parse::{SearchResultPlaylist, SearchResultVideo};
+use ytmapi_rs::query::search::{AlbumsFilter, ArtistsFilter, PlaylistsFilter, SongsFilter, VideosFilter};
 use ytmapi_rs::query::{
     GetAlbumQuery, GetArtistQuery, GetContinuationsQuery, GetPlaylistTracksQuery, PostQuery, Query, SearchQuery,
 };
@@ -75,7 +75,7 @@ fn agent() -> &'static ureq::Agent {
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum SearchKind { Songs, Artists, Albums, Playlists }
+pub(crate) enum SearchKind { Songs, Artists, Albums, Playlists, Videos }
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -243,6 +243,21 @@ pub(crate) fn search(query: &str, kind: SearchKind, continuation: Option<&str>) 
                 };
                 Some(Item { id: id.get_raw().into(), kind: "playlist", title, artist, album: None,
                     duration_sec: 0, art_url: artwork(&thumbnails), artists: Vec::new(), album_id: None, detail: None, available: true })
+            }).collect();
+            finish(items, cursor)
+        }
+        SearchKind::Videos => {
+            // Every YouTube video, not only music: uploads, covers, live sets. They play as
+            // songs (audio through the same player); the video picture stays optional.
+            let q = SearchQuery::new_filtered(query, VideosFilter);
+            let (videos, cursor) = page::<_, NoAuthToken>(&q, continuation, None)?;
+            let items = videos.into_iter().filter_map(|v| match v {
+                SearchResultVideo::Video { title, channel_name, video_id, length, thumbnails, .. } => Some(Item {
+                    id: video_id.get_raw().into(), kind: "song", title, artist: channel_name, album: None,
+                    duration_sec: duration(&length), art_url: artwork(&thumbnails), artists: Vec::new(),
+                    album_id: None, detail: None, available: true,
+                }),
+                _ => None, // Podcast episodes are not playable songs here.
             }).collect();
             finish(items, cursor)
         }

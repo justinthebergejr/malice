@@ -4,6 +4,7 @@ import type { Settings } from '../../core/settings/settings';
 import {
   lastfmBegin, lastfmFinish, lastfmSetKeys, lastfmSignOut, lastfmStatus, type LastfmStatus,
 } from '../../features/integrations/integrations';
+import { useJellyfin } from '../../features/jellyfin/useJellyfin';
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
@@ -24,7 +25,54 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
 
 const open = (url: string) => { void openUrl(url).catch(() => window.open(url, '_blank')); };
 
-/** Discord Rich Presence and Last.fm. Keys and sessions stay in the OS credential store. */
+/** Jellyfin sign-in. The password goes straight to Rust; only the server's token is kept. */
+function JellyfinSection() {
+  const jellyfin = useJellyfin();
+  const [server, setServer] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const run = (work: () => Promise<void>) => {
+    setBusy(true);
+    setMessage(null);
+    work().catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error))).finally(() => setBusy(false));
+  };
+  const status = jellyfin.status;
+  return (
+    <section className="settings-group" aria-label="Jellyfin">
+      <h3>Jellyfin</h3>
+      <div className="settings-card">
+        {status ? (
+          <Row title={`Signed in as ${status.user}`} hint={`${status.serverName} · ${status.server}`}>
+            <button type="button" className="button-tonal" disabled={busy}
+              onClick={() => run(jellyfin.signOut)}>Sign out</button>
+          </Row>
+        ) : (
+          <Row title="Server" hint="Your Jellyfin server's address, username and password.">
+            <form className="settings-inline settings-inline-stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(async () => { await jellyfin.signIn(server, username, password); setPassword(''); });
+              }}>
+              <input className="settings-input" placeholder="http://192.168.1.10:8096" value={server} autoComplete="url"
+                onChange={(event) => setServer(event.target.value)} aria-label="Jellyfin server address" />
+              <input className="settings-input" placeholder="Username" value={username} autoComplete="username"
+                onChange={(event) => setUsername(event.target.value)} aria-label="Jellyfin username" />
+              <input className="settings-input" placeholder="Password" type="password" value={password} autoComplete="current-password"
+                onChange={(event) => setPassword(event.target.value)} aria-label="Jellyfin password" />
+              <button type="submit" className="button-accent" disabled={busy || !server.trim() || !username.trim()}>
+                {busy ? 'Signing in…' : 'Sign in'}</button>
+            </form>
+          </Row>
+        )}
+        {message && <p className="settings-note settings-error" role="alert">{message}</p>}
+      </div>
+    </section>
+  );
+}
+
+/** Discord Rich Presence, Last.fm and Jellyfin. Keys and sessions stay in the OS credential store. */
 export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
   settings: Settings; onChange: (patch: Partial<Settings>) => void; nativeAvailable: boolean;
 }) {
@@ -47,6 +95,8 @@ export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
 
   return (
     <>
+      <JellyfinSection />
+
       <section className="settings-group" aria-label="Discord">
         <h3>Discord</h3>
         <div className="settings-card">

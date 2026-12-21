@@ -17,6 +17,7 @@ mod snap_layouts;
 mod lyrics;
 mod keylock;
 mod integrations;
+mod jellyfin;
 mod logos;
 mod playback;
 
@@ -638,6 +639,54 @@ async fn stream_track(app: tauri::AppHandle, state: State<'_, AppState>, video_i
     }).await.map_err(|e| format!("resolver task failed: {e}"))?
 }
 
+// ---- Jellyfin ----------------------------------------------------------------------------
+
+#[tauri::command]
+fn jellyfin_status() -> Option<jellyfin::Status> { jellyfin::status() }
+
+#[tauri::command]
+async fn jellyfin_sign_in(server: String, username: String, password: String) -> Result<jellyfin::Status, String> {
+    tauri::async_runtime::spawn_blocking(move || jellyfin::sign_in(&server, &username, &password))
+        .await.map_err(|_| "Jellyfin task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_sign_out() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(jellyfin::sign_out).await.map_err(|_| "Jellyfin task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_browse(kind: jellyfin::BrowseKind, query: Option<String>, continuation: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || jellyfin::browse(kind, query.as_deref(), continuation.as_deref()))
+        .await.map_err(|_| "Jellyfin task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_collection(id: String, kind: jellyfin::CollectionKind, continuation: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || jellyfin::collection(&id, kind, continuation.as_deref()))
+        .await.map_err(|_| "Jellyfin task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_artist(id: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || jellyfin::artist(&id)).await.map_err(|_| "Jellyfin task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_image(id: String, size: Option<u32>) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || jellyfin::image(&id, size.unwrap_or(600)).map(tauri::ipc::Response::new))
+        .await.map_err(|_| "Artwork task failed".to_string())?
+}
+
+#[tauri::command]
+async fn jellyfin_stream(state: State<'_, AppState>, id: String, prefetch: Option<bool>) -> Result<playback::StreamResponse, String> {
+    let playback = state.inner().clone();
+    // Same skip handling as YouTube songs: wanting this one stops the previous download.
+    if !prefetch.unwrap_or(false) { playback.want("", &id); }
+    tauri::async_runtime::spawn_blocking(move || jellyfin::stream(&playback, &id))
+        .await.map_err(|e| format!("resolver task failed: {e}"))?
+}
+
 #[tauri::command]
 fn resolver_health(app: tauri::AppHandle) -> Result<String, String> {
     let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -791,6 +840,14 @@ pub fn run() {
             toolchain_status,
             resolve_track,
             stream_track,
+            jellyfin_status,
+            jellyfin_sign_in,
+            jellyfin_sign_out,
+            jellyfin_browse,
+            jellyfin_collection,
+            jellyfin_artist,
+            jellyfin_image,
+            jellyfin_stream,
             resolver_health,
             cache_stats,
             cache_evict

@@ -39,8 +39,10 @@ export function ArtistPage({ id, title, onDiscography }: {
   } : undefined;
   // Channels get Subscribe, artists Follow: the same YouTube subscription. The page says
   // whether it is on; else the library's artist list does; else assume not yet.
-  const follow = useFollow(artist && music.connected ? artist.id : null,
-    artist && music.connected ? artist.subscribed ?? music.follows(artist.id) ?? false : null, music.notify, music.libraryChanged);
+  // Jellyfin artists have no YouTube subscription to follow.
+  const followable = Boolean(artist && music.connected && !artist.id.startsWith('jf-'));
+  const follow = useFollow(artist && followable ? artist.id : null,
+    artist && followable ? artist.subscribed ?? music.follows(artist.id) ?? false : null, music.notify, music.libraryChanged);
   const followLabel = artist?.kind === 'channel'
     ? (follow.following ? 'Subscribed' : 'Subscribe') : (follow.following ? 'Following' : 'Follow');
 

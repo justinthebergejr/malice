@@ -6,11 +6,12 @@ import { Artwork, LikedArt } from './media';
 import { pinKey, usePins } from '../features/library/pins';
 import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
 
-type NavTarget = 'home' | 'library' | 'settings';
+export type NavTarget = 'home' | 'library' | 'jellyfin' | 'settings';
 
 export function activeNav(route: Route): NavTarget | null {
   if (route.name === 'home' || route.name === 'settings') return route.name;
   if (route.name === 'library') return 'library';
+  if (route.name === 'jellyfin') return 'jellyfin';
   return null;
 }
 
@@ -18,7 +19,7 @@ export function activeNav(route: Route): NavTarget | null {
  * Left navigation. Collapsed it is a rail of icons and playlist covers; expanded it adds
  * labels. Labels stay mounted and fade, so nothing pops while the column animates.
  */
-export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOpenPlaylist, onPlaylistMenu, connected, compact = false, onNewPlaylist }: {
+export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOpenPlaylist, onPlaylistMenu, connected, compact = false, onNewPlaylist, jellyfin = false }: {
   expanded: boolean; onToggle: () => void; route: Route; onNavigate: (target: NavTarget) => void;
   playlists: MusicItem[]; onOpenPlaylist: (item: MusicItem) => void; connected: boolean;
   /** Right-click (or long press) on a playlist: its menu, with Pin to top. */
@@ -26,6 +27,8 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
   /** Bottom tab bar instead of a rail. */
   compact?: boolean;
   onNewPlaylist?: () => void;
+  /** Signed in to a Jellyfin server: show its page. */
+  jellyfin?: boolean;
 }) {
   const active = activeNav(route);
   const pins = usePins();
@@ -43,6 +46,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
       <nav className="tab-bar" aria-label="Main navigation">
         {item('home', 'home', 'Home')}
         {item('library', 'library', 'Library')}
+        {jellyfin && item('jellyfin', 'server', 'Jellyfin')}
         {item('settings', 'settings', 'Settings')}
       </nav>
     );
@@ -58,6 +62,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
       <div className="nav-main">
         {item('home', 'home', 'Home')}
         {item('library', 'library', 'Library')}
+        {jellyfin && item('jellyfin', 'server', 'Jellyfin')}
       </div>
       {connected && onNewPlaylist && (
         <div className="nav-new">

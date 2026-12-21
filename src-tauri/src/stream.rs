@@ -217,9 +217,34 @@ fn start_named(info: &StreamInfo, cache_dir: &Path, stem: &str) -> Result<Arc<Gr
     // webview use the system proxy on macOS, so fetching it directly would arrive from a
     // different address and get 403. Go the same way they did.
     if let Some(proxy) = system_proxy() { builder = builder.proxy(proxy); }
-    let agent = builder.build();
+    download(builder.build(), url, headers, info.size, cache_dir, video_id, &info.ext)
+}
 
-    let (first, total) = fetch_range(&agent, &url, &headers, 0, CHUNK - 1, info.size)
+/// Audio from a media server the listener signed in to (Jellyfin). The caller checked
+/// the URL against that server and builds the headers itself (they carry its token).
+/// No proxy: such servers are often on the local network, which a proxy cannot reach.
+pub fn start_trusted(url: url::Url, ext: &str, headers: Vec<(String, String)>, size: Option<u64>,
+    cache_dir: &Path, stem: &str) -> Result<Arc<Growing>, String> {
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+        return Err("stream host not allowed".into());
+    }
+    if !stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("invalid stream name".into());
+    }
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8))
+        .timeout_read(Duration::from_secs(15)).redirects(0).build();
+    download(agent, url, headers, size, cache_dir, stem, ext)
+}
+
+/// A finished download of `<stem>.<ext>` for one of `exts`, as [`cached_file`] does.
+pub fn cached_named(cache_dir: &Path, stem: &str, exts: &[&str]) -> Option<PathBuf> {
+    exts.iter().map(|ext| cache_dir.join(format!("{stem}.{ext}")))
+        .find(|path| path.is_file() && !marker(path).exists())
+}
+
+fn download(agent: ureq::Agent, url: url::Url, headers: Vec<(String, String)>, size: Option<u64>,
+    cache_dir: &Path, video_id: &str, ext: &str) -> Result<Arc<Growing>, String> {
+    let (first, total) = fetch_range(&agent, &url, &headers, 0, CHUNK - 1, size)
         .map_err(|error| format!("{error} ({})", url_traits(&url)))?;
     if total == 0 || total > MAX_TOTAL { return Err("unexpected stream size".into()); }
     // Some URLs serve the first range and then answer 403 to the rest. Check a byte past
@@ -230,7 +255,7 @@ fn start_named(info: &StreamInfo, cache_dir: &Path, stem: &str) -> Result<Arc<Gr
             .map_err(|error| format!("stream rejected after first chunk: {error} ({})", url_traits(&url)))?;
     }
 
-    let path = cache_dir.join(format!("{video_id}.{}", info.ext));
+    let path = cache_dir.join(format!("{video_id}.{ext}"));
     let marker_path = marker(&path);
     File::create(&marker_path).map_err(|e| format!("stream marker: {e}"))?;
     let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&path)
