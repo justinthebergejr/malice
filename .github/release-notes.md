@@ -1,3 +1,9 @@
+## What's new in 1.1
+- **Jellyfin:** sign in to your own server in Settings → Integrations to browse and play its albums, artists, playlists and songs.
+- **Search sources:** choose YouTube Music, YouTube (all videos) or Jellyfin to the right of the search categories.
+- **Consistent controls:** tabs, text boxes, filter fields and menus share one style, and menus take the cover's tint with Cover Art Inspired.
+- The expanded sidebar logo is centered.
+
 ## Download
 | File | For |
 |---|---|
