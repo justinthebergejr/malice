@@ -6,11 +6,11 @@ import { Artwork, LikedArt } from './media';
 import { pinKey, usePins } from '../features/library/pins';
 import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
 
-export type NavTarget = 'home' | 'library' | 'jellyfin' | 'settings';
+export type NavTarget = 'home' | 'library' | 'jellyfin' | 'stats' | 'settings';
 
 export function activeNav(route: Route): NavTarget | null {
-  if (route.name === 'home' || route.name === 'settings') return route.name;
-  if (route.name === 'library') return 'library';
+  if (route.name === 'home' || route.name === 'settings' || route.name === 'stats') return route.name;
+  if (route.name === 'library' || route.name === 'local') return 'library';
   if (route.name === 'jellyfin') return 'jellyfin';
   return null;
 }
@@ -47,6 +47,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
         {item('home', 'home', 'Home')}
         {item('library', 'library', 'Library')}
         {jellyfin && item('jellyfin', 'server', 'Jellyfin')}
+        {item('stats', 'chart', 'Stats')}
         {item('settings', 'settings', 'Settings')}
       </nav>
     );
@@ -63,6 +64,7 @@ export function SideNav({ expanded, onToggle, route, onNavigate, playlists, onOp
         {item('home', 'home', 'Home')}
         {item('library', 'library', 'Library')}
         {jellyfin && item('jellyfin', 'server', 'Jellyfin')}
+        {item('stats', 'chart', 'Stats')}
       </div>
       {connected && onNewPlaylist && (
         <div className="nav-new">

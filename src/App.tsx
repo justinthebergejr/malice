@@ -18,6 +18,13 @@ import { addToPlaylist, createPlaylist } from './core/platform/accountActions';
 import { usePlayer } from './features/player/usePlayer';
 import { useGlobalShortcuts } from './features/player/useGlobalShortcuts';
 import { spend, upcoming } from './core/player/preload';
+import { useListeningHistory } from './features/history/useHistory';
+import { useOfflineDownloads } from './features/offline/useOffline';
+import { isOffline, MAX_OFFLINE_TRACKS, removeOffline, saveOffline } from './core/offline/offline';
+import { useLocalIndex } from './features/library/useLocalSearch';
+import { StatsPage } from './views/pages/StatsPage';
+import { LocalCollectionPage } from './views/pages/LocalPages';
+import { ImportDialog } from './views/ImportDialog';
 import { useRecovery } from './features/player/useRecovery';
 import { useSession } from './features/player/useSession';
 import { prefetchMusicVideo, useMusicVideo, warmVideoFor } from './features/player/useMusicVideo';
@@ -118,6 +125,7 @@ export default function App() {
   }, [navOver, playerOver]);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [dialog, setDialog] = useState<
+    | { kind: 'import' }
     | { kind: 'create'; songs: string[] }
     | { kind: 'add'; item: MusicItem; songs: string[] }
     | null>(null);
@@ -139,6 +147,13 @@ export default function App() {
   const song = swap && snapshot.track?.id === swap.videoTrackId ? swap.original : snapshot.track;
   useSession(player, snapshot, song, settings.resume);
   const recovering = useRecovery(player, snapshot);
+  useOfflineDownloads(desktop);
+  const localIndex = useLocalIndex(library.sections);
+  // Each start of a song is its own play, including Repeat one.
+  const starts = useRef({ ended: false, count: 0 });
+  if (snapshot.state === 'ended') starts.current.ended = true;
+  else if (snapshot.state === 'playing' && starts.current.ended) starts.current = { ended: false, count: starts.current.count + 1 };
+  useListeningHistory(song, snapshot.state === 'playing', snapshot.positionSec, starts.current.count);
   const musicVideo = useMusicVideo(song, videoMode && native);
   // Only the explicit Cover Art Inspired scheme follows the cover; the others stay fixed.
   // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
@@ -630,6 +645,25 @@ export default function App() {
     .filter((entry) => entry.kind === 'song' && entry.available && /^[\w-]{11}$/u.test(entry.id)).map((entry) => entry.id)
     .slice(0, 200), [tracksOf]);
 
+  /** Every song of an album or playlist, page by page, saved to play without internet. */
+  const makeOffline = useCallback(async (item: MusicItem) => {
+    setNotice('Adding to downloads');
+    try {
+      const page = await browseMusic(item.id, item.kind === 'album' ? 'album' : 'playlist');
+      const items = [...page.items];
+      let cursor = page.continuation;
+      while (cursor && items.length < MAX_OFFLINE_TRACKS) {
+        const next = await browseMusic(item.id, item.kind === 'album' ? 'album' : 'playlist', cursor);
+        items.push(...next.items);
+        cursor = next.items.length && next.continuation !== cursor ? next.continuation : null;
+      }
+      const tracks = items.filter((entry) => entry.kind === 'song' && entry.available).map(musicTrack);
+      setNotice(!tracks.length ? 'Nothing to download' : saveOffline(item, tracks) ? 'Downloading' : 'Not enough room to save that');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Music unavailable');
+    }
+  }, []);
+
   const openAddToPlaylist = useCallback((item: MusicItem) => {
     songIdsOf(item).then((songs) => {
       if (!songs.length) { setNotice('Nothing to add'); return; }
@@ -715,6 +749,9 @@ export default function App() {
       groups.push([
         { label: item.kind === 'album' ? 'Go to album' : 'Open playlist', icon: item.kind === 'album' ? 'album' : 'list', onSelect: () => openItem(item) },
         ...(connected && !isJellyfinItemId(item.id) ? [{ label: 'Add to playlist', icon: 'playlist-add' as const, onSelect: () => openAddToPlaylist(item) }] : []),
+        ...(desktop ? [isOffline(item.id)
+          ? { label: 'Remove download', icon: 'trash' as const, onSelect: () => removeOffline(item.id) }
+          : { label: 'Download', icon: 'download' as const, onSelect: () => void makeOffline(item) }] : []),
         ...(pinnable ? [{
           label: pinned ? 'Unpin' : 'Pin to top', icon: 'pin' as const,
           onSelect: () => { if (togglePin(item.id) === 'full') setNotice(`Up to ${MAX_PINS} pinned playlists`); },
@@ -732,7 +769,7 @@ export default function App() {
       x: fromButton ? rect.right - 4 : event.clientX, y: fromButton ? rect.bottom + 4 : event.clientY,
       label: item.title, groups,
     });
-  }, [canPlay, chooseCover, connected, enqueue, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
+  }, [canPlay, chooseCover, connected, desktop, enqueue, makeOffline, library.sections.playlists.items, openAddToPlaylist, openItem, playCollection, shareEntries, songMenu]);
 
   // Right-click on a song in the Queue panel: queue actions first, then the song's own menu.
   const openQueueMenu = useCallback((event: MouseEvent, position: number) => {
@@ -782,9 +819,16 @@ export default function App() {
         return <HomePage home={home} name={settings.displayName || (account.profile?.name?.split(/\s+/u)[0] ?? null)} />;
       case 'library':
         return <LibraryPage tab={route.tab} onTab={(tab) => go({ name: 'library', tab }, true)}
-          sections={library.sections} onMore={library.more} onRetry={library.reload} connected={connected} />;
+          sections={library.sections} onMore={library.more} onRetry={library.reload} connected={connected}
+          onImport={() => setDialog({ kind: 'import' })}
+          onOpenLocal={(kind, id, title) => go({ name: 'local', kind, id, title })} />;
+      case 'local':
+        return <LocalCollectionPage key={`${route.kind}:${route.id}`} kind={route.kind} id={route.id} liked={library.sections.songs.items}
+          onGone={() => go({ name: 'library', tab: route.kind }, true)} />;
+      case 'stats':
+        return <StatsPage />;
       case 'search':
-        return <SearchPage query={route.query} filter={route.filter} nativeAvailable={native}
+        return <SearchPage index={localIndex} query={route.query} filter={route.filter} nativeAvailable={native}
           source={route.source === 'jellyfin' && !jellyfin.status ? 'music' : route.source ?? 'music'}
           jellyfin={jellyfin.status !== null}
           onSource={(value) => { setSearchSource(value); go({ ...route, source: value }, true); }}
@@ -867,6 +911,13 @@ export default function App() {
 
   const dialogs = dialog?.kind === 'create' ? (
     <PlaylistForm mode="create" onCancel={() => setDialog(null)} onSave={(fields) => createAndAdd(fields, dialog.songs)} />
+  ) : dialog?.kind === 'import' ? (
+    <ImportDialog onClose={() => setDialog(null)} onDone={(id, title, count) => {
+      setDialog(null);
+      setNotice(`Imported ${count} songs`);
+      libraryChanged();
+      go({ name: 'collection', item: { id, kind: 'playlist', title, artist: account.profile?.name ?? '', album: null, durationSec: 0, artUrl: null, available: true } });
+    }} />
   ) : dialog?.kind === 'add' ? (
     <AddToPlaylist songTitle={dialog.item.title} playlists={library.sections.playlists.items}
       loading={library.sections.playlists.busy} onClose={() => setDialog(null)}
@@ -930,7 +981,7 @@ export default function App() {
             onToggle={tight ? () => { setNavOver((value) => !value); setPlayerOver(false); }
               : () => setNavExpanded((value) => { store('malice.nav.expanded', !value); return !value; })}
             onOpenPlaylist={(item) => { setNavOver(false); go({ name: 'collection', item }); }}
-            onPlaylistMenu={(event, item) => { if (item.id !== 'LM') openMenu(event, item); }}
+            onPlaylistMenu={openMenu}
             jellyfin={jellyfin.status !== null}
             onNavigate={(target) => {
               setNavOver(false);

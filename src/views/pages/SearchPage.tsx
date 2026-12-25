@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { searchMusic } from '../../core/platform/music';
+import type { LocalIndex } from '../../core/search/localIndex';
 import type { MusicPage, SearchKind } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
 import type { SearchFilter, SearchSource } from '../../features/navigation/useNavigation';
@@ -16,7 +17,9 @@ function searchIn(source: SearchSource, query: string, kind: SearchKind, cursor:
   return searchMusic(query, source === 'youtube' ? 'videos' : kind, cursor);
 }
 
-export function SearchPage({ query, filter, onFilter, nativeAvailable, source, onSource, jellyfin }: {
+export function SearchPage({ query, filter, onFilter, nativeAvailable, source, onSource, jellyfin, index }: {
+  /** Songs, albums, artists and playlists already on hand, searched instantly. */
+  index: LocalIndex;
   query: string; filter: SearchFilter; onFilter: (filter: SearchFilter) => void; nativeAvailable: boolean;
   source: SearchSource; onSource: (source: SearchSource) => void;
   /** Signed in to a Jellyfin server: offer it as a source. */
@@ -59,7 +62,8 @@ export function SearchPage({ query, filter, onFilter, nativeAvailable, source, o
   const albums = data?.albums?.items ?? [];
   const playlists = data?.playlists?.items ?? [];
   const videos = data?.videos?.items ?? [];
-  const nothing = data && !songs.length && !artists.length && !albums.length && !playlists.length && !videos.length;
+  const mine = useMemo(() => (source === 'music' && filter === 'all' ? index.search(query, 5) : []), [filter, index, query, source]);
+  const nothing = !mine.length && data && !songs.length && !artists.length && !albums.length && !playlists.length && !videos.length;
   const skeleton = youtube || filter === 'songs' || filter === 'all' ? 'tracks' : filter === 'artists' ? 'round-cards' : 'cards';
 
   return (
@@ -81,6 +85,10 @@ export function SearchPage({ query, filter, onFilter, nativeAvailable, source, o
           ]} />
         </div>
       </div>
+      {mine.length > 0 && <section aria-labelledby="library-results">
+        <div className="section-header"><h2 id="library-results">In your library</h2></div>
+        <TrackList items={mine} label="In your library" numbered={false} />
+      </section>}
       <Status busy={busy && !data} skeleton={skeleton} error={!nativeAvailable ? 'Desktop app required' : error}
         onRetry={nativeAvailable ? retry : undefined}
         empty={!query.trim() ? 'Type to search' : nothing ? 'No results' : null} />

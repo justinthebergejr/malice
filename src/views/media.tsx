@@ -84,17 +84,21 @@ export function LikedArt() {
   return <span className="art art-liked" aria-hidden="true"><Icon name="heart-filled" /></span>;
 }
 
-export function MediaCard({ item, subtitle, art, round, onOpen }: {
+export function MediaCard({ item, subtitle, art, round, onOpen, onPlay, menu = true }: {
   item: MusicItem; subtitle: ReactNode; art?: ReactNode; round?: boolean;
   /** Replaces opening the item (e.g. play a music video as video). */
   onOpen?: () => void;
+  /** Replaces playing the item from its service, for lists kept on this device. */
+  onPlay?: () => void;
+  /** False for lists only this device knows, which have no service actions. */
+  menu?: boolean;
 }) {
   const music = useMusic();
   const covers = useCustomCovers();
   const playable = item.kind === 'album' || item.kind === 'playlist';
   return (
     <div className={`media-card${round ? ' media-card-round' : ''}`} role="listitem"
-      onContextMenu={(event) => music.menu(event, item)}>
+      onContextMenu={menu ? (event) => music.menu(event, item) : undefined}>
       <div className="media-card-art">
         <button type="button" className="media-card-open" onClick={() => (onOpen ? onOpen() : music.open(item))}
           aria-label={`Open ${item.title}`}>
@@ -104,9 +108,9 @@ export function MediaCard({ item, subtitle, art, round, onOpen }: {
               fallback={item.kind === 'playlist' ? <CollageArt id={item.id} /> : undefined} />)}
         </button>
         {playable && <button type="button" className="card-play" aria-label={`Play ${item.title}`}
-          disabled={!music.canPlay} onClick={() => music.playCollection(item)}><Icon name="play" /></button>}
-        <button type="button" className="card-more" aria-label={`More for ${item.title}`}
-          onClick={(event) => music.menu(event, item)}><Icon name="more" /></button>
+          disabled={!music.canPlay} onClick={() => (onPlay ? onPlay() : music.playCollection(item))}><Icon name="play" /></button>}
+        {menu && <button type="button" className="card-more" aria-label={`More for ${item.title}`}
+          onClick={(event) => music.menu(event, item)}><Icon name="more" /></button>}
       </div>
       <div className="media-card-meta">
         <span className="media-card-title" title={item.title}>{item.title}</span>

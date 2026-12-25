@@ -8,11 +8,14 @@ import {
   TrackList, countLabel, subtitleFor, totalDuration, type Layout,
 } from '../media';
 import { useMusic } from '../MusicContext';
+import { isTauri } from '../../core/platform/runtime';
+import { OfflineGrid, SmartGrid, type LocalKind } from './LocalPages';
 import { Icon } from '../Icon';
 
 type Sort = 'recent' | 'name';
 
-export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }: {
+export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected, onOpenLocal, onImport }: {
+  onOpenLocal: (kind: LocalKind, id: string, title: string) => void; onImport: () => void;
   tab: LibraryTab; onTab: (tab: LibraryTab) => void;
   sections: Record<LibrarySection, SectionState>; onMore: (section: LibrarySection) => void;
   onRetry: (section: LibrarySection) => void; connected: boolean;
@@ -21,7 +24,8 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
   const [layout, setLayout] = useState<Layout>('grid');
-  const section = sections[tab];
+  const local: LocalKind | null = tab === 'smart' || tab === 'offline' ? tab : null;
+  const section = sections[tab === 'smart' || tab === 'offline' ? 'songs' : tab];
   const pins = usePins();
 
   const items = useMemo(() => {
@@ -36,10 +40,32 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
   const count = (key: LibrarySection) => sections[key].loaded
     ? countLabel(sections[key].items.length + (key === 'playlists' ? 1 : 0), Boolean(sections[key].continuation)) : null;
 
+  const tabs = (
+    <Segmented label="Library" value={tab} onChange={(value) => { setFilter(''); onTab(value); }} options={[
+      { value: 'playlists', label: 'Playlists', count: connected ? count('playlists') : null },
+      { value: 'songs', label: 'Songs', count: connected ? count('songs') : null },
+      { value: 'artists', label: 'Artists', count: connected ? count('artists') : null },
+      { value: 'albums', label: 'Albums', count: connected ? count('albums') : null },
+      { value: 'smart', label: 'Smart' },
+      ...(isTauri() ? [{ value: 'offline' as const, label: 'Downloads' }] : []),
+    ]} />
+  );
+  if (local) {
+    return (
+      <div className="page">
+        <header className="page-header"><h1>Your Library</h1></header>
+        <div className="library-toolbar">{tabs}</div>
+        {local === 'smart' ? <SmartGrid liked={connected ? sections.songs.items : []} onOpen={(id, title) => onOpenLocal('smart', id, title)} />
+          : <OfflineGrid onOpen={(id, title) => onOpenLocal('offline', id, title)} />}
+      </div>
+    );
+  }
+
   if (!connected) {
     return (
       <div className="page">
         <header className="page-header"><h1>Your Library</h1></header>
+        <div className="library-toolbar">{tabs}</div>
         <p className="view-status">Sign in from your profile picture or Settings to see your library.</p>
       </div>
     );
@@ -50,15 +76,13 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
     <div className="page">
       <header className="page-header">
         <h1>Your Library</h1>
-        <button type="button" className="button-tonal" onClick={() => music.newPlaylist()}><Icon name="plus" />New playlist</button>
+        <div className="toolbar-end">
+          <button type="button" className="button-tonal" onClick={onImport}><Icon name="download" />Import</button>
+          <button type="button" className="button-tonal" onClick={() => music.newPlaylist()}><Icon name="plus" />New playlist</button>
+        </div>
       </header>
       <div className="library-toolbar">
-        <Segmented label="Library" value={tab} onChange={(value) => { setFilter(''); onTab(value); }} options={[
-          { value: 'playlists', label: 'Playlists', count: count('playlists') },
-          { value: 'songs', label: 'Songs', count: count('songs') },
-          { value: 'artists', label: 'Artists', count: count('artists') },
-          { value: 'albums', label: 'Albums', count: count('albums') },
-        ]} />
+        {tabs}
         <div className="toolbar-end">
           <FilterField value={filter} onChange={setFilter} placeholder="Filter library" />
           <SelectMenu label="Sort" value={sort} onChange={setSort}
@@ -80,7 +104,7 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
 
       <Status busy={section.busy && !section.loaded}
         skeleton={songs || layout === 'list' ? 'tracks' : tab === 'artists' ? 'round-cards' : 'cards'}
-        error={section.error} onRetry={() => onRetry(tab)}
+        error={section.error} onRetry={() => onRetry(tab as LibrarySection)}
         empty={section.loaded && !section.error && items.length === 0 && !(tab === 'playlists' && !filter)
           ? (filter ? 'No matches' : 'Nothing here yet') : null} />
 
@@ -102,7 +126,7 @@ export function LibraryPage({ tab, onTab, sections, onMore, onRetry, connected }
       )}
 
       {section.continuation && !filter && (
-        <button type="button" className="load-more" onClick={() => onMore(tab)} disabled={section.busy}>
+        <button type="button" className="load-more" onClick={() => onMore(tab as LibrarySection)} disabled={section.busy}>
           {section.busy && <span className="inline-spinner" aria-hidden="true" />}
           {section.busy ? 'Loading…' : 'Show more'}
         </button>
