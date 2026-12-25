@@ -3302,3 +3302,7 @@ h1, h2, h3, p { margin: 0; }
 :root[data-theme='light'] .product-shell:not([data-ambient]) :is(.segmented button[aria-selected='true'], .np-tabs [role='tab'][aria-selected='true'], .nav-item[aria-current='page'], .settings-nav button[aria-current='page']) {
   color: color-mix(in srgb, var(--accent) 70%, black);
 }
+
+/* ---- Listen together ------------------------------------------------------------------ */
+.together-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.dialog textarea.together-code { width: 100%; height: auto; padding-block: 10px; font-size: 12px; line-height: 1.4; resize: none; overflow-wrap: anywhere; user-select: text; }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { enablePlugin, installPlugin, listPlugins, removePlugin, type PluginInfo, type PluginPermission } from '../../core/platform/remote';
 import { copyText } from '../../core/platform/links';
+import { setUpSync, stopSync, syncNow, useSyncState } from '../../features/sync/useSync';
 import { applyControl, useControl } from '../../features/remote/useRemote';
 import { ConfirmDialog } from '../PlaylistDialogs';
 import { Icon } from '../Icon';
@@ -11,7 +12,37 @@ const MEANING: Record<PluginPermission, string> = {
 const can = (plugin: PluginInfo) => plugin.permissions.map((permission) => MEANING[permission]).join(', ');
 const message = (error: unknown) => (typeof error === 'string' ? error : 'That didn’t work');
 
-/** The local control API and plugins (desktop app only). */
+function SyncSettings() {
+  const sync = useSyncState();
+  const [passphrase, setPassphrase] = useState('');
+  return (
+    <section className="settings-group" aria-label="Sync">
+      <h3>Sync</h3>
+      <div className="settings-card">
+        {sync.folder ? (
+          <div className="settings-row">
+            <div className="settings-row-text"><span>{`Syncing with “${sync.folder}”`}</span>
+              <small>{sync.error ?? (sync.busy ? 'Syncing' : sync.at ? `Last synced ${new Date(sync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Waiting')}</small></div>
+            <button type="button" className="button-tonal" disabled={sync.busy} onClick={() => void syncNow()}>Sync now</button>
+            <button type="button" className="button-tonal" disabled={sync.busy} onClick={() => void stopSync()}>Turn off</button>
+          </div>
+        ) : (
+          <div className="settings-row">
+            <div className="settings-row-text"><span>Use a shared folder</span>
+              <small>{sync.error ?? 'Encrypted. Use the same iCloud Drive or Dropbox folder and passphrase on each device.'}</small></div>
+            <form className="settings-inline settings-inline-stack" onSubmit={(event) => { event.preventDefault(); void setUpSync(passphrase).then((done) => { if (done) setPassphrase(''); }); }}>
+              <input className="settings-input" type="password" autoComplete="new-password" placeholder="Passphrase" aria-label="Sync passphrase"
+                value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
+              <button type="submit" className="button-tonal" disabled={sync.busy || [...passphrase].length < 12}>Choose folder</button>
+            </form>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Sync, the local control API and plugins (desktop app only). */
 export function ExtendSettings({ controlOn, onControl }: { controlOn: boolean; onControl: (on: boolean) => void }) {
   const control = useControl();
   const [copied, setCopied] = useState<string | null>(null);
@@ -25,6 +56,7 @@ export function ExtendSettings({ controlOn, onControl }: { controlOn: boolean; o
   const { status } = control;
   return (
     <>
+      <SyncSettings />
       <section className="settings-group" aria-label="Control API">
         <h3>Control API</h3>
         <div className="settings-card">

@@ -46,6 +46,9 @@ user → webview (React, renders third-party text)
 | **Elevation of privilege** | yt-dlp is compromised or exploited by a page it parses | macOS: `sandbox.rs` closes the home folder, other disks and the keychain, and limits writes to the cache and temp folder. **Windows and Linux: not limited yet** | `sandbox::tests` |
 | **Spoofing** | A web page or another program drives the control API | off by default; 127.0.0.1 only; 192-bit key in the OS keychain; any `Origin` or foreign `Host` is refused; fixed list of actions | `control::tests` |
 | **Elevation of privilege** | A plugin tries to read files, use the network or hang the app | separate QuickJS interpreter with no such functions; memory, stack, time and action limits; permissions agreed per plugin; an edited file is switched off | `plugins::tests` |
+| **Information disclosure** | Whoever runs the sync folder reads or changes it | AES-256-GCM, key from the passphrase with Argon2id (64 MiB, 3 passes), file names authenticated, passphrase in the OS keychain. They still see sizes and times, and could put back an older file: merging keeps the newest of each value | `sync::tests` |
+| **Tampering** | Someone in a listening session sends crafted messages | strict parser, 8 kB limit, YouTube song IDs and known artwork hosts only; guests can't control the host | `protocol.test.ts` |
+| **Information disclosure** | Listening together shows IP addresses | stated before connecting; direct WebRTC link; Google's STUN server also sees the address | manual |
 | **Information disclosure** | Lyrics leave the device for translation | off by default; Settings says they go to Google Translate; fixed address, no redirects | `translate::tests` |
 | **Information disclosure** | A crash report carries personal data | off by default, stored locally, redacted, shown in full; only GitHub's own form sends it | `report.test.ts` |
 

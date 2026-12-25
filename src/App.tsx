@@ -28,6 +28,9 @@ import { ImportDialog } from './views/ImportDialog';
 import { useCrashReports } from './features/crash/useCrashReports';
 import { CrashDialog } from './views/CrashDialog';
 import { useRemote } from './features/remote/useRemote';
+import { useSync } from './features/sync/useSync';
+import { useTogether, useTogetherStore } from './features/together/useTogether';
+import { TogetherDialog } from './views/TogetherDialog';
 import { surfaceColors } from './core/theme/custom';
 import { useDeviceSound } from './features/audio/useOutputs';
 import { MiniLink } from './features/mini/MiniLink';
@@ -417,11 +420,18 @@ export default function App() {
 
   // Autoplay: on the last song of the queue (repeat off), add YouTube Music's radio for
   // it, once per song, so playback carries on with similar songs.
+  const { guest } = useTogether(player, {
+    item: song ? trackItem(song) : null, playing: snapshot.state === 'playing', loading: snapshot.state === 'loading',
+    rate: settings.playbackRate, aligned: !swap, positionSec: snapshot.positionSec,
+  });
+  const { open: togetherOpen } = useTogetherStore();
+  useSync(desktop);
+
   const radioFor = useRef<string | null>(null);
   const lastInQueue = snapshot.index >= 0 && snapshot.index === snapshot.queue.length - 1;
   const radioSeed = song?.source === 'youtube' && song.id.startsWith('yt:') ? song.id.slice(3) : null;
   useEffect(() => {
-    if (!native || !settings.autoplay || !lastInQueue || snapshot.repeat !== 'off' || !radioSeed) return;
+    if (!native || guest || !settings.autoplay || !lastInQueue || snapshot.repeat !== 'off' || !radioSeed) return;
     if (snapshot.state !== 'playing' || radioFor.current === radioSeed) return;
     radioFor.current = radioSeed;
     const known = new Set(player.getSnapshot().queue.map((track) => track.id));
@@ -429,7 +439,7 @@ export default function App() {
       const fresh = items.filter((item) => !known.has(`yt:${item.id}`)).slice(0, 25).map(musicTrack);
       if (fresh.length) void player.enqueue(fresh, 'append');
     }, () => { radioFor.current = null; });
-  }, [native, settings.autoplay, lastInQueue, snapshot.repeat, snapshot.state, radioSeed, player]);
+  }, [native, guest, settings.autoplay, lastInQueue, snapshot.repeat, snapshot.state, radioSeed, player]);
 
   useIntegrations({
     native: desktop, song, playing: snapshot.state === 'playing', positionSec: snapshot.positionSec, durationSec: snapshot.durationSec,
@@ -1047,6 +1057,7 @@ export default function App() {
               else void (action === 'next' ? player.next() : player.previous());
             }} />}
           {crashes.length > 0 && !dialogs && <CrashDialog crashes={crashes} version={appVersion} onClose={dismissCrashes} notify={setNotice} />}
+          {togetherOpen && !dialogs && <TogetherDialog notify={setNotice} />}
           <PerformanceOverlay player={player} snapshot={snapshot} enabled={settings.performanceOverlay} />
           <div className="notice" role="status" aria-live="polite" data-visible={notice ? true : undefined}>{notice}</div>
         </>}>

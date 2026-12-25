@@ -13,6 +13,7 @@ mod control;
 mod crash;
 mod plugins;
 mod remote;
+mod sync;
 mod mini;
 mod sandbox;
 mod translate;
@@ -787,6 +788,7 @@ pub fn run() {
         .plugin(shortcuts::plugin())
         .manage(shortcuts::Shortcuts::default())
         .manage(remote::Remote::default())
+        .manage(sync::Sync::default())
         .manage(control::Control::default())
         .manage(plugins::Plugins::default())
         .manage(account::AccountState::default())
@@ -870,6 +872,10 @@ pub fn run() {
             mini::memory_used,
             crash::crash_take,
             remote::remote_state,
+            sync::sync_status,
+            sync::sync_setup,
+            sync::sync_off,
+            sync::sync_exchange,
             control::control_set,
             plugins::plugins_list,
             plugins::plugins_start,

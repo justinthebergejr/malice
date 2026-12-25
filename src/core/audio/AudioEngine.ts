@@ -22,7 +22,9 @@ export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] a
 export const EQ_Q = 1.1;
 const LIMIT_DB = -1;
 /** How much of the other channel each ear hears. */
-const CROSSFEED = { low: 0.2, medium: 0.32, high: 0.45 } as const;
+/** How much of each side's low part moves across; 0.5 would make it mono. */
+const CROSSFEED = { low: 0.17, medium: 0.24, high: 0.31 } as const;
+const CROSSFEED_HZ = 700;
 
 export class AudioEngine {
   readonly ctx: AudioContext;
@@ -36,7 +38,7 @@ export class AudioEngine {
   private readonly preamp: GainNode;
   private readonly toneOut: GainNode;
   private bands: BiquadFilterNode[] = [];
-  private crossfeed: { input: ChannelSplitterNode; output: ChannelMergerNode; direct: GainNode[]; cross: GainNode[] } | null = null;
+  private crossfeed: { input: ChannelSplitterNode; output: ChannelMergerNode; take: GainNode[]; give: GainNode[] } | null = null;
   private crossfeedLevel: Crossfeed = 'off';
   private limiter: { input: DynamicsCompressorNode; output: GainNode } | null = null;
   private limiting = false;
@@ -121,9 +123,8 @@ export class AudioEngine {
     if (level !== 'off') {
       if (!this.crossfeed) this.crossfeed = this.buildCrossfeed();
       const amount = CROSSFEED[level];
-      // The two add up to at most the original level, so crossfeed never clips.
-      for (const node of this.crossfeed.cross) node.gain.value = amount / (1 + amount);
-      for (const node of this.crossfeed.direct) node.gain.value = 1 / (1 + amount);
+      for (const node of this.crossfeed.give) node.gain.value = amount;
+      for (const node of this.crossfeed.take) node.gain.value = -amount;
     }
     this.rewire();
   }
@@ -134,27 +135,24 @@ export class AudioEngine {
     this.toneOut.channelCountMode = 'explicit';
     const input = this.ctx.createChannelSplitter(2);
     const output = this.ctx.createChannelMerger(2);
-    const direct: GainNode[] = [];
-    const cross: GainNode[] = [];
+    const take: GainNode[] = [];
+    const give: GainNode[] = [];
+    // A gentle one-pole filter: the low part of each side moves partly to the other, as it
+    // does around a head. What one side gains the other gives up, so anything in the centre
+    // (voices, bass) keeps its level at every frequency.
+    const kept = Math.exp((-2 * Math.PI * CROSSFEED_HZ) / this.ctx.sampleRate);
     for (const channel of [0, 1]) {
-      const straight = this.ctx.createGain();
-      input.connect(straight, channel);
-      straight.connect(output, 0, channel);
-      direct.push(straight);
-      const shadow = this.ctx.createBiquadFilter();
-      shadow.type = 'lowpass';
-      shadow.frequency.value = 700;
-      shadow.Q.value = 0.5;
-      const delay = this.ctx.createDelay(0.01);
-      delay.delayTime.value = 0.0003;
-      const level = this.ctx.createGain();
-      input.connect(shadow, channel);
-      shadow.connect(delay);
-      delay.connect(level);
-      level.connect(output, 0, 1 - channel);
-      cross.push(level);
+      const low = this.ctx.createIIRFilter([1 - kept], [1, -kept]);
+      const taken = this.ctx.createGain();
+      const given = this.ctx.createGain();
+      input.connect(output, channel, channel);
+      input.connect(low, channel);
+      low.connect(taken).connect(output, 0, channel);
+      low.connect(given).connect(output, 0, 1 - channel);
+      take.push(taken);
+      give.push(given);
     }
-    return { input, output, direct, cross };
+    return { input, output, take, give };
   }
 
   /** Parametric EQ and headphone correction, applied one after the other. */

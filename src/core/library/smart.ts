@@ -63,6 +63,11 @@ function set(next: SmartPlaylist[]): void {
   for (const listener of listeners) listener();
 }
 
+/** The list after a sync. */
+export function replaceSmart(next: SmartPlaylist[]): void {
+  if (JSON.stringify(next.slice(0, MAX)) !== JSON.stringify(getSmart())) set(next);
+}
+
 export function saveSmart(playlist: SmartPlaylist): void {
   const clean = parseSmart(playlist);
   if (!clean) return;

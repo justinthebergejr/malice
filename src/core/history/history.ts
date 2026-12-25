@@ -8,6 +8,8 @@ import { safeArtworkUrl } from '../library/artwork';
 export interface Play { item: MusicItem; at: number; seconds: number }
 
 const KEY = 'malice.history';
+/** When history was last cleared, so sync doesn't bring older plays back. */
+const CLEARED = 'malice.history.cleared';
 const MAX_PLAYS = 20_000;
 /** A play counts after 30 seconds, or half of a shorter song. */
 const COUNTS_AFTER_SEC = 30;
@@ -23,9 +25,10 @@ function validSong(value: unknown): value is MusicItem {
     && typeof item!.title === 'string' && typeof item!.artist === 'string';
 }
 
-function read(): Play[] {
+/** Plays from their stored form, dropping anything malformed. */
+export function parseStored(raw: unknown): Play[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Stored> | null;
+    const saved = raw as Partial<Stored> | null;
     if (!saved || !Array.isArray(saved.songs) || !Array.isArray(saved.plays)) return [];
     const songs = saved.songs.map((song) => (validSong(song) ? {
       ...song, album: song.album ?? null, durationSec: Number.isFinite(song.durationSec) ? song.durationSec : 0,
@@ -39,7 +42,12 @@ function read(): Play[] {
   } catch { return []; }
 }
 
-function write(list: Play[]): void {
+function read(): Play[] {
+  try { return parseStored(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return []; }
+}
+
+/** Each song once, with plays pointing at it. */
+export function storeForm(list: Play[]): Stored {
   const index = new Map<string, number>();
   const stored: Stored = { songs: [], plays: [] };
   for (const { item, at, seconds } of list) {
@@ -51,7 +59,11 @@ function write(list: Play[]): void {
     }
     stored.plays.push([song, Math.floor(at / 60_000), Math.round(seconds)]);
   }
-  try { localStorage.setItem(KEY, JSON.stringify(stored)); } catch { /* full: keep it for this run */ }
+  return stored;
+}
+
+function write(list: Play[]): void {
+  try { localStorage.setItem(KEY, JSON.stringify(storeForm(list))); } catch { /* full: keep it for this run */ }
 }
 
 export function getHistory(): Play[] {
@@ -76,7 +88,21 @@ export function recordListen(item: MusicItem, seconds: number, at = Date.now()):
 
 export function clearHistory(): void {
   plays = [];
-  try { localStorage.removeItem(KEY); } catch { /* nothing kept */ }
+  try { localStorage.removeItem(KEY); localStorage.setItem(CLEARED, String(Date.now())); } catch { /* nothing kept */ }
+  for (const listener of listeners) listener();
+}
+
+export function historyClearedAt(): number {
+  try { return Number(localStorage.getItem(CLEARED)) || 0; } catch { return 0; }
+}
+
+/** Plays merged from other devices. Nothing is written or announced when they are the same. */
+export function replaceHistory(next: Play[], clearedAt: number): void {
+  if (clearedAt > historyClearedAt()) { try { localStorage.setItem(CLEARED, String(clearedAt)); } catch { /* asked again next time */ } }
+  const kept = next.slice(-MAX_PLAYS);
+  if (JSON.stringify(storeForm(kept)) === JSON.stringify(storeForm(getHistory()))) return;
+  plays = kept;
+  write(kept);
   for (const listener of listeners) listener();
 }
 

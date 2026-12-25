@@ -30,6 +30,14 @@ function save(next: string[]) {
   for (const listener of listeners) listener();
 }
 
+export const getPins = (): readonly string[] => pins;
+
+/** The list after a sync, held to the same limit. */
+export function replacePins(next: string[]): void {
+  const kept = [...new Set(next.map(pinKey))].slice(0, MAX_PINS);
+  if (kept.join() !== pins.join()) save(kept);
+}
+
 export function isPinned(id: string): boolean { return pins.includes(pinKey(id)); }
 
 /** Pin or unpin. `full` means five are pinned already and nothing changed. */

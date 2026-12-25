@@ -40,12 +40,23 @@
 - Queue you can drag to reorder, with Play next and Remove on right-click
 - Gapless playback, crossfade, volume normalization, playback speed and a 10-band equalizer
 - Autoplay of similar songs when the queue runs out
+- Parametric EQ, AutoEq headphone corrections, crossfeed, limiter and a sound profile per output device
+- Lyric translation and romanization (through Google Translate, off by default), and lyric cards to share
+- Listen together: connect directly to a friend's app and hear the same song at the same time
+- Picks up where you left off, with a sleep timer and shortcuts that work from any app
 - Local audio files
 - Media keys and your system's media controls
+
+**Your library**
+- Downloads for offline listening, and playlist import from Spotify or Apple Music exports
+- Smart playlists that fill themselves from what you play
+- Listening stats with a yearly recap, kept on your device
+- Encrypted sync through your own iCloud Drive, Dropbox or Syncthing folder
 
 **Looks**
 - Accent color taken from the playing cover art, or a color you choose
 - Dark, light or follow-the-system theme, UI scale and a compact sidebar
+- Your own themes, shared as a short code, and a mini player
 - Adapts to narrow windows; Windows 11 Snap Layouts on the maximize button
 
 **Light on resources.** In my own testing, Malice used about 270 MB of RAM while
@@ -69,6 +80,7 @@ playing. The same music in a Chrome tab used about 900 MB, and Spotify used abou
 | **Discord** | Shows what you're listening to as your Discord status |
 | **Last.fm** | Scrobbles what you play to your Last.fm account |
 | **Lyrics** | Spicy Lyrics, BiniLyrics, Musixmatch, Unison, LRCLIB, BetterLyrics and SimpMusic, tried in the order you choose |
+| **Control API and plugins** | Lets a Stream Deck, scripts or small sandboxed plugins control playback; [how to use them](docs/development/control-and-plugins.md) |
 | **Artist logos** | Fanart.tv, with TheAudioDB as a fallback |
 
 Spicy Lyrics needs your own key (Settings → Lyrics) and a Spotify app's client ID and

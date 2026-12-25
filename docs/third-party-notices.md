@@ -49,6 +49,12 @@ copyright lines). Their transitive dependencies are recorded in `package-lock.js
 - `keyring` 3.6.3 (MIT OR Apache-2.0), Copyright (c) 2016 keyring Developers.
 - `aes-gcm` 0.10.3 (Apache-2.0 OR MIT), Copyright (c) 2019 The RustCrypto Project Developers.
 - `sha1_smol` 1.0.1 (BSD-3-Clause), Copyright (c) 2018, the respective contributors.
+- `argon2` 0.6.0 (MIT OR Apache-2.0), The RustCrypto Project Developers (sync passphrase).
+
+## Plugin interpreter (Rust)
+
+- `rquickjs` 0.15.0 (MIT), its contributors; it includes the QuickJS engine (MIT), Copyright (c)
+  Fabrice Bellard, Charlie Gordon and the QuickJS contributors.
 
 The full dependency graph is in `src-tauri/Cargo.lock`.
 

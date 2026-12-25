@@ -5,6 +5,8 @@ import {
   lastfmBegin, lastfmFinish, lastfmSetKeys, lastfmSignOut, lastfmStatus, type LastfmStatus,
 } from '../../features/integrations/integrations';
 import { useJellyfin } from '../../features/jellyfin/useJellyfin';
+import { hasBackend } from '../../core/platform/runtime';
+import { showTogether } from '../../features/together/useTogether';
 import { ExtendSettings } from './ExtendSettings';
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
@@ -150,6 +152,14 @@ export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
           {message && <p className="settings-note settings-error" role="alert">{message}</p>}
         </div>
       </section>
+      {hasBackend() && <section className="settings-group" aria-label="Listen together">
+        <h3>Listen together</h3>
+        <div className="settings-card">
+          <Row title="Play the same song at the same time" hint="Each person streams it with their own app.">
+            <button type="button" className="button-tonal" onClick={() => showTogether(true)}>Open</button>
+          </Row>
+        </div>
+      </section>}
       {nativeAvailable && <ExtendSettings controlOn={settings.controlApi} onControl={(controlApi) => onChange({ controlApi })} />}
     </>
   );
