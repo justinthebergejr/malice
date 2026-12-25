@@ -25,7 +25,7 @@ const CONTAINERS: &[(&str, &str)] = &[
     ("mp3", "mp3"), ("flac", "flac"), ("m4a", "m4a"), ("mp4", "m4a"), ("aac", "aac"),
     ("ogg", "ogg"), ("oga", "ogg"), ("opus", "opus"), ("wav", "wav"), ("webm", "webm"), ("webma", "webm"),
 ];
-const CACHE_EXTS: &[&str] = &["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "webm"];
+pub const CACHE_EXTS: &[&str] = &["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "webm"];
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Session {

@@ -709,6 +709,21 @@ async fn cache_stats(
         .map_err(|e| format!("cache task failed: {e}"))
 }
 
+/// Which of these songs (YouTube video IDs or `jf-` item IDs) are fully downloaded.
+#[tauri::command]
+async fn offline_ready(state: State<'_, AppState>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let dir = state.cache_dir.clone();
+    drop(state);
+    tauri::async_runtime::spawn_blocking(move || {
+        ids.into_iter().take(5000)
+            .filter(|id| !id.is_empty() && id.len() < 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+            .filter(|id| if id.starts_with("jf-") && id.len() == 35 { stream::cached_named(&dir, id, jellyfin::CACHE_EXTS) } else { stream::cached_file(&dir, id) }.is_some())
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("cache task failed: {e}"))
+}
+
 /// Evict oldest cached media until under `cap_bytes`, then forget their media-server
 /// ids so a stale URL 404s instead of serving a deleted file.
 #[tauri::command]
@@ -716,6 +731,7 @@ async fn cache_evict(
     state: State<'_, AppState>,
     cap_bytes: u64,
     keep_paths: Vec<String>,
+    keep_ids: Option<Vec<String>>,
 ) -> Result<CacheEvictionResponse, String> {
     let dir = state.cache_dir.clone();
     let media = state.media.clone();
@@ -723,7 +739,7 @@ async fn cache_evict(
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut evicted: Vec<PathBuf> = Vec::new();
-        let stats = media_cache::evict(&dir, cap_bytes, &keep_paths, |path| {
+        let stats = media_cache::evict(&dir, cap_bytes, &keep_paths, &keep_ids.unwrap_or_default(), |path| {
             evicted.push(path.to_path_buf());
         });
         media.forget_paths(&evicted);
@@ -854,7 +870,8 @@ pub fn run() {
             jellyfin_stream,
             resolver_health,
             cache_stats,
-            cache_evict
+            cache_evict,
+            offline_ready
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

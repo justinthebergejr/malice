@@ -128,6 +128,11 @@ export function prefetchTrackSource(track: Track | null | undefined): void {
   resolveFresh(track, true).catch(() => undefined);
 }
 
+/** Start (or join) a song's download for offline listening; failures are reported. */
+export async function downloadTrack(track: Track): Promise<void> {
+  await resolveFresh(track, true);
+}
+
 async function resolveFresh(track: Track, prefetch = false): Promise<string> {
   if (track.source === 'youtube' || track.source === 'jellyfin') {
     // Cache hit, else progressive stream (plays after the first chunk). For YouTube, Rust

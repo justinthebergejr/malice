@@ -1,3 +1,4 @@
+import { offlineIds } from '../offline/offline';
 import { invoke } from './bridge';
 import { forgetResolvedSources, retainResolvedSources } from './media';
 
@@ -14,6 +15,12 @@ export function cacheStats(capBytes: number = DEFAULT_CACHE_CAP_BYTES): Promise<
   return invoke<CacheStats>('cache_stats', { capBytes });
 }
 
+/** Which of these songs (cache names, see `cacheName`) are fully downloaded. */
+export async function offlineReady(ids: string[]): Promise<Set<string>> {
+  const ready = await invoke<unknown>('offline_ready', { ids });
+  return new Set(Array.isArray(ready) ? ready.filter((id): id is string => typeof id === 'string') : []);
+}
+
 /**
  * Evict oldest cached media until under the cap, protecting `keepPaths`.
  *
@@ -21,7 +28,7 @@ export function cacheStats(capBytes: number = DEFAULT_CACHE_CAP_BYTES): Promise<
  * a song does not launch yt-dlp for a file and loopback URL that are already usable.
  */
 export async function cacheEvict(capBytes: number, keepPaths: string[]): Promise<CacheStats> {
-  const stats = await invoke<CacheStats & { evictedPaths?: string[] }>('cache_evict', { capBytes, keepPaths });
+  const stats = await invoke<CacheStats & { evictedPaths?: string[] }>('cache_evict', { capBytes, keepPaths, keepIds: offlineIds() });
   if (Array.isArray(stats.evictedPaths)) forgetResolvedSources(stats.evictedPaths);
   else retainResolvedSources(keepPaths); // Conservative compatibility with an older native binary.
   return stats;

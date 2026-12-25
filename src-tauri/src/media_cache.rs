@@ -38,7 +38,10 @@ pub fn stats(dir: &Path, cap_bytes: u64) -> CacheStats {
 ///
 /// `on_evict` is called only after a delete succeeds, so callers can invalidate the
 /// matching media-server ids without racing a failed unlink.
-pub fn evict<F>(dir: &Path, cap_bytes: u64, keep_paths: &[String], mut on_evict: F) -> CacheStats
+///
+/// Songs saved for offline (`keep_ids`, by file name) are never deleted and do not count
+/// towards the cap, so a large offline library doesn't push everything else out.
+pub fn evict<F>(dir: &Path, cap_bytes: u64, keep_paths: &[String], keep_ids: &[String], mut on_evict: F) -> CacheStats
 where
     F: FnMut(&Path),
 {
@@ -52,6 +55,9 @@ where
             }
         }
     };
+
+    let offline: std::collections::HashSet<&str> = keep_ids.iter().map(String::as_str).collect();
+    entries.retain(|entry| !song_id(&entry.path).is_some_and(|id| offline.contains(id)));
 
     entries.sort_by(|a, b| a.modified.cmp(&b.modified).then_with(|| a.path.cmp(&b.path)));
 
@@ -82,6 +88,12 @@ where
         files,
         cap_bytes,
     }
+}
+
+/// `<id>.<ext>`: a song's audio. Music videos (`<id>.video.<ext>`) are not part of it.
+fn song_id(path: &Path) -> Option<&str> {
+    let (id, ext) = path.file_name()?.to_str()?.split_once('.')?;
+    (!ext.contains('.')).then_some(id)
 }
 
 fn managed_entries(dir: &Path) -> io::Result<Vec<Entry>> {
@@ -159,7 +171,7 @@ mod tests {
         let newest = write_file(&dir, "newest.m4a", 400, 30);
         let partial = write_file(&dir, "downloading.part", 5_000, 1);
 
-        let stats = evict(&dir, 500, &[], |_| {});
+        let stats = evict(&dir, 500, &[], &[], |_| {});
 
         assert_eq!(stats.bytes, 400);
         assert_eq!(stats.files, 1);
@@ -179,7 +191,7 @@ mod tests {
         let newest = write_file(&dir, "newest.m4a", 400, 30);
         let keep = vec![protected.to_string_lossy().into_owned()];
 
-        let stats = evict(&dir, 500, &keep, |_| {});
+        let stats = evict(&dir, 500, &keep, &[], |_| {});
 
         assert!(!oldest.exists());
         assert!(protected.exists(), "the playing file must survive");
@@ -199,7 +211,7 @@ mod tests {
             second.to_string_lossy().into_owned(),
         ];
 
-        let stats = evict(&dir, 100, &keep, |_| {});
+        let stats = evict(&dir, 100, &keep, &[], |_| {});
 
         assert!(first.exists());
         assert!(second.exists());
@@ -222,7 +234,7 @@ mod tests {
         assert_eq!(before.bytes, 0);
         assert_eq!(before.files, 0);
 
-        let stats = evict(&dir, 0, &[], |_| {});
+        let stats = evict(&dir, 0, &[], &[], |_| {});
 
         assert_eq!(stats.bytes, 0);
         assert_eq!(stats.files, 0);
@@ -233,13 +245,29 @@ mod tests {
     }
 
     #[test]
+    fn offline_songs_are_kept_and_do_not_use_up_the_cap() {
+        let dir = unique_dir("offline");
+        let saved = write_file(&dir, "abcdefghijk.m4a", 900, 10);
+        let its_video = write_file(&dir, "abcdefghijk.video.mp4", 400, 11);
+        let recent = write_file(&dir, "zzzzzzzzzzz.m4a", 400, 30);
+
+        let stats = evict(&dir, 500, &[], &["abcdefghijk".to_string()], |_| {});
+
+        assert!(saved.exists());
+        assert!(!its_video.exists());
+        assert!(recent.exists());
+        assert_eq!(stats.bytes, 400);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn reports_each_deleted_path_to_the_caller() {
         let dir = unique_dir("reported");
         write_file(&dir, "a.m4a", 600, 10);
         write_file(&dir, "b.m4a", 600, 20);
         let mut evicted = Vec::new();
 
-        evict(&dir, 100, &[], |path| evicted.push(path.to_path_buf()));
+        evict(&dir, 100, &[], &[], |path| evicted.push(path.to_path_buf()));
 
         assert_eq!(evicted.len(), 2);
         assert!(evicted.iter().all(|path| !path.exists()));
