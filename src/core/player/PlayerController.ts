@@ -6,6 +6,7 @@ import type {
   PlayerSnapshot,
   PlayerState,
   RepeatMode,
+  RestoredQueue,
 } from './types';
 
 export type {
@@ -15,6 +16,7 @@ export type {
   PlayerSnapshot,
   PlayerState,
   RepeatMode,
+  RestoredQueue,
 } from './types';
 
 /** WebKit mis-parses fragmented MP4 when it is streamed; a complete Blob avoids that. */
@@ -80,6 +82,9 @@ export class PlayerController {
   private crossfadeSec = 0;
   private gapless = false;
   private readonly durationHint: (track: Track) => number;
+  private stopAfterCurrent = false;
+  /** When the watchdog last ran: a long gap means the computer slept, not that audio stalled. */
+  private lastWatch = 0;
 
   constructor(options: PlayerControllerOptions) {
     this.engine = options.engine;
@@ -223,7 +228,7 @@ export class PlayerController {
     this.current = track;
     this.sourceReady = false;
     this.state = 'loading';
-    this.position = 0;
+    this.position = startAt;
     this.duration = track.durationSec > 0 ? track.durationSec : 0;
     this.error = null;
     this.lastLoggedElementDuration = 0;
@@ -284,9 +289,10 @@ export class PlayerController {
 
   async play(): Promise<void> {
     if (this.disposed || !this.current || this.state === 'loading') return;
-    // After a failure, Play retries the track from a fresh source.
+    // After a failure or a restored session, Play loads a fresh source and carries on from
+    // where the song was.
     if (!this.sourceReady || this.state === 'error') {
-      await this.playTrack(this.current, this.queue, this.index);
+      await this.playTrack(this.current, this.queue, this.index, this.resumePoint());
       return;
     }
     const token = ++this.token;
@@ -315,9 +321,53 @@ export class PlayerController {
     this.endFade();
     if (this.state === 'playing' || loading) {
       this.state = 'paused';
-      this.position = loading ? 0 : this.element.currentTime;
+      // Still loading: keep the place it was going to start from.
+      if (!loading) this.position = this.element.currentTime;
       this.emit();
     }
+  }
+
+  /** Where Play should pick the song up; a song within 2 s of its end starts over. */
+  private resumePoint(): number {
+    if (this.duration > 0 && this.position >= this.duration - 2) return 0;
+    return Math.max(0, this.position);
+  }
+
+  /**
+   * Put back a saved queue, paused, without loading any audio: Play fetches the song then.
+   * Does nothing once something has been played.
+   */
+  restore(saved: RestoredQueue): void {
+    if (this.disposed || this.current) return;
+    const track = saved.queue[saved.index];
+    if (!track) return;
+    this.queue = saved.queue.slice();
+    this.index = saved.index;
+    this.current = track;
+    this.repeatMode = saved.repeat;
+    this.shuffleOn = saved.shuffle;
+    for (const entry of this.queue.slice(saved.index + 1, saved.index + 1 + saved.queued)) this.queuedEntries.add(entry);
+    this.duration = track.durationSec > 0 ? track.durationSec : 0;
+    this.position = Math.max(0, saved.positionSec);
+    this.state = 'paused';
+    this.emit();
+  }
+
+  /** Stop when the current song ends instead of going on to the next (sleep timer). */
+  setStopAfterCurrent(on: boolean): void {
+    this.stopAfterCurrent = on;
+    if (on) this.dropSpare();
+  }
+
+  /** Fade out over `seconds`, then pause (sleep timer). Any other action cancels the fade. */
+  async fadeOutAndPause(seconds: number): Promise<void> {
+    if (this.disposed || this.state !== 'playing') return;
+    const element = this.element;
+    const token = this.token;
+    this.lane(element, 0, seconds);
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+    if (this.isCurrent(token) && this.element === element && this.state === 'playing') this.pause();
+    this.lane(element, 1);
   }
 
   /**
@@ -527,7 +577,7 @@ export class PlayerController {
 
   private bindElement(): void {
     // A stalled element sends no 'timeupdate', so the end watchdog also ticks on its own.
-    if (typeof window !== 'undefined') this.endTimer = window.setInterval(() => { if (!this.disposed) this.watchEnd(); }, 1000);
+    if (typeof window !== 'undefined') this.endTimer = window.setInterval(() => { if (!this.disposed) { this.watchStall(); this.watchEnd(); } }, 1000);
     this.element.addEventListener('play', this.onPlay);
     this.element.addEventListener('pause', this.onPause);
     this.element.addEventListener('timeupdate', this.onTimeUpdate);
@@ -608,6 +658,24 @@ export class PlayerController {
     }
   }
 
+  /**
+   * A dropped connection can leave the element "playing" with nothing arriving and no
+   * 'error' event. Half a minute without moving counts as a failure, so it can be retried.
+   */
+  private watchStall(): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const slept = now - this.lastWatch > 5000;
+    this.lastWatch = now;
+    if (this.state !== 'playing' || !this.sourceReady) return;
+    const position = this.element.currentTime;
+    if (slept || position !== this.lastMove.position) { this.lastMove = { position, at: now }; return; }
+    if (now - this.lastMove.at < STALL_MS) return;
+    this.position = position;
+    this.sourceReady = false;
+    this.element.pause();
+    this.fail('network', 'playback stalled');
+  }
+
   private readonly onLoadedMetadata = (): void => {
     if (this.disposed) return;
     this.refreshDuration();
@@ -627,6 +695,10 @@ export class PlayerController {
     this.position = this.duration > 0 ? this.duration : this.element.currentTime;
     this.emit();
 
+    if (this.stopAfterCurrent) {
+      this.stopAfterCurrent = false;
+      return;
+    }
     if (this.repeatMode === 'one') {
       void this.replayCurrent();
       return;
@@ -642,7 +714,7 @@ export class PlayerController {
     if (this.disposed || !this.sourceReady) return;
     const mediaError = this.element.error;
     const code: PlayerErrorCode =
-      mediaError?.code === 1 ? 'aborted' : mediaError?.code === 3 ? 'decode' : 'unknown';
+      mediaError?.code === 1 ? 'aborted' : mediaError?.code === 2 ? 'network' : mediaError?.code === 3 ? 'decode' : 'unknown';
     const detail = mediaError?.message || (mediaError ? `audio error ${mediaError.code}` : 'audio element failed');
     this.fail(code, detail);
   };
@@ -733,7 +805,7 @@ export class PlayerController {
 
   /** Near the end of a song, preload the next one; inside the crossfade window, start it. */
   private maybeTransition(): void {
-    if (this.repeatMode === 'one' || this.state !== 'playing' || (!this.gapless && this.crossfadeSec <= 0)) return;
+    if (this.stopAfterCurrent || this.repeatMode === 'one' || this.state !== 'playing' || (!this.gapless && this.crossfadeSec <= 0)) return;
     const next = this.pickNextIndex();
     if (next === null || next === this.index) return;
     const raw = this.element.duration;
@@ -938,6 +1010,9 @@ export class PlayerController {
 
 /** Previous restarts the song after this many seconds into it. */
 const RESTART_WITHIN_SEC = 2;
+
+/** Playing without moving for this long is a dead connection. */
+const STALL_MS = 30_000;
 
 /** Fisher–Yates on a copy. */
 function shuffled<T>(items: T[]): T[] {

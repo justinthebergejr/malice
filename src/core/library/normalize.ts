@@ -1,5 +1,5 @@
 import { LIBRARY_VERSION, defaultSettings, emptyLibrary, isRecord } from './types';
-import type { Library, Playlist, Settings, Track } from './types';
+import type { ArtistLink, Library, Playlist, Settings, Track } from './types';
 import { EQ_GAIN_COUNT } from './types';
 import { isJellyfinTrackId } from './ids';
 
@@ -45,7 +45,7 @@ export function normalizeSettings(value: unknown): Settings {
   };
 }
 
-function normalizeTrack(value: unknown): Track | null {
+export function normalizeTrack(value: unknown): Track | null {
   if (!isRecord(value)) return null;
 
   const id = nonEmptyString(value.id);
@@ -57,7 +57,13 @@ function normalizeTrack(value: unknown): Track | null {
   if (source === 'jellyfin' && !isJellyfinTrackId(id)) return null;
   if (source === 'local' && !id.startsWith('local:')) return null;
 
+  const artists = Array.isArray(value.artists) ? value.artists.slice(0, 20).filter((link): link is ArtistLink =>
+    isRecord(link) && typeof link.name === 'string' && typeof link.id === 'string' && /^[\w-]{1,64}$/u.test(link.id)) : [];
+  const albumId = typeof value.albumId === 'string' && /^[\w-]{1,160}$/u.test(value.albumId) ? value.albumId : null;
+
   return {
+    ...(artists.length ? { artists } : {}),
+    ...(albumId ? { albumId } : {}),
     id,
     title: nonEmptyString(value.title) ?? 'Unknown title',
     artist: optionalString(value.artist),

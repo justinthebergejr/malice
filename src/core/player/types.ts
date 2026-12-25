@@ -5,7 +5,7 @@ export type PlayerState = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 
 
 export type RepeatMode = 'off' | 'one' | 'all';
 
-export type PlayerErrorCode = 'resolve' | 'decode' | 'aborted' | 'unknown';
+export type PlayerErrorCode = 'resolve' | 'network' | 'decode' | 'aborted' | 'unknown';
 
 export interface PlayerError {
   code: PlayerErrorCode;
@@ -24,6 +24,17 @@ export interface PlayerSnapshot {
   shuffle: boolean;
   repeat: RepeatMode;
   error: PlayerError | null;
+}
+
+/** A queue saved by an earlier session. */
+export interface RestoredQueue {
+  queue: Track[];
+  index: number;
+  positionSec: number;
+  /** Songs right after the current one that the listener had queued. */
+  queued: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
 }
 
 export interface PlayerControllerOptions {

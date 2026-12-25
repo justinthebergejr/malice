@@ -16,6 +16,8 @@ import { musicTrack, trackItem, type MusicItem } from './core/music/types';
 import type { Track } from './core/library/types';
 import { addToPlaylist, createPlaylist } from './core/platform/accountActions';
 import { usePlayer } from './features/player/usePlayer';
+import { useRecovery } from './features/player/useRecovery';
+import { useSession } from './features/player/useSession';
 import { prefetchMusicVideo, useMusicVideo, warmVideoFor } from './features/player/useMusicVideo';
 import { useAnalyserProbe } from './features/smoke/useAnalyserProbe';
 import { useToolchainStatus } from './features/smoke/useToolchainStatus';
@@ -124,13 +126,15 @@ export default function App() {
   const account = useYouTubeAccount(native);
   const jellyfin = useJellyfin();
   const connected = account.phase === 'connected';
-  const library = useAccountLibrary(connected);
+  const library = useAccountLibrary(connected, account.settled);
   const pins = usePins();
-  const home = useHome(native, connected);
+  const home = useHome(native, connected, account.settled);
   // In video mode the song plays from its music video's own audio, so picture and sound
   // come from the same recording (videos often have different edits than album tracks).
   const [swap, setSwap] = useState<{ original: Track; videoTrackId: string } | null>(null);
   const song = swap && snapshot.track?.id === swap.videoTrackId ? swap.original : snapshot.track;
+  useSession(player, snapshot, song, settings.resume);
+  const recovering = useRecovery(player, snapshot);
   const musicVideo = useMusicVideo(song, videoMode && native);
   // Only the explicit Cover Art Inspired scheme follows the cover; the others stay fixed.
   // Light / dark / system: one attribute on the root; the CSS swaps its tokens.
@@ -321,12 +325,13 @@ export default function App() {
     if (snapshot.state === 'playing') skips.current = 0;
   }, [snapshot.state]);
   useEffect(() => {
-    if (!failedId || !hasNext || skips.current >= 5) return;
+    if (!failedId || recovering || !hasNext || skips.current >= 5) return;
     skips.current += 1;
     setNotice('Song unavailable, skipping');
     const timer = window.setTimeout(() => void player.next(), 1500);
     return () => window.clearTimeout(timer);
-  }, [failedId, hasNext, player]);
+  }, [failedId, hasNext, player, recovering]);
+  useEffect(() => { if (recovering) setNotice('Reconnecting…'); }, [recovering]);
 
   // Once a song is playing, start fetching the next one so skipping (or the song ending)
   // does not wait on a lookup. Shuffle picks at random, so there is nothing to prefetch.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browseMusic, libraryMusic } from '../../core/platform/music';
+import { clearAccountPages, readLibrary, writeLibrary } from '../../core/music/startupCache';
 import type { MusicItem, MusicPage } from '../../core/music/types';
 
 export type LibrarySection = 'playlists' | 'songs' | 'artists' | 'albums';
@@ -19,13 +20,21 @@ function read(section: LibrarySection, cursor: string | null): Promise<MusicPage
   return section === 'songs' ? browseMusic('LM', 'playlist', cursor) : libraryMusic(section, cursor);
 }
 
+/** The last run's first pages, shown until fresh ones arrive. */
+function fromCache(): Record<LibrarySection, SectionState> {
+  const section = (name: LibrarySection): SectionState => {
+    const items = readLibrary(name);
+    return items ? { ...EMPTY, items, loaded: true } : EMPTY;
+  };
+  return { playlists: section('playlists'), songs: section('songs'), artists: section('artists'), albums: section('albums') };
+}
+
 /**
  * The signed-in account's library, shared by the sidebar, Home and Library. Pages belong
  * to the session that loaded them and are dropped on sign-out.
  */
-export function useAccountLibrary(connected: boolean) {
-  const [sections, setSections] = useState<Record<LibrarySection, SectionState>>(
-    { playlists: EMPTY, songs: EMPTY, artists: EMPTY, albums: EMPTY });
+export function useAccountLibrary(connected: boolean, settled = true) {
+  const [sections, setSections] = useState<Record<LibrarySection, SectionState>>(fromCache);
   const generation = useRef(0);
 
   const update = (section: LibrarySection, patch: Partial<SectionState>) =>
@@ -37,6 +46,7 @@ export function useAccountLibrary(connected: boolean) {
     try {
       const page = await read(section, cursor);
       if (token !== generation.current) return;
+      if (!cursor) writeLibrary(section, page.items);
       setSections((current) => {
         const previous = cursor ? current[section].items : [];
         const seen = new Set(previous.map((item) => item.id));
@@ -54,10 +64,14 @@ export function useAccountLibrary(connected: boolean) {
 
   useEffect(() => {
     generation.current += 1;
-    setSections({ playlists: EMPTY, songs: EMPTY, artists: EMPTY, albums: EMPTY });
-    if (!connected) return;
+    if (!connected) {
+      if (!settled) return;
+      clearAccountPages();
+      setSections({ playlists: EMPTY, songs: EMPTY, artists: EMPTY, albums: EMPTY });
+      return;
+    }
     for (const section of SECTIONS) void load(section, null);
-  }, [connected, load]);
+  }, [connected, settled, load]);
 
   const reload = useCallback((section: LibrarySection) => { void load(section, null); }, [load]);
 

@@ -6,6 +6,8 @@ import {
 
 export function useYouTubeAccount(nativeAvailable: boolean) {
   const [phase, setPhase] = useState<AccountPhase>('disconnected');
+  // Until the first answer, "disconnected" only means "not known yet".
+  const [settled, setSettled] = useState(!nativeAvailable);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<AccountProfile | null>(null);
@@ -16,7 +18,8 @@ export function useYouTubeAccount(nativeAvailable: boolean) {
     if (!nativeAvailable) return;
     let active = true;
     const unlisten = onAccountStatus((status) => { if (active) { setPhase(status.phase); setDevice(status.device ?? null); } });
-    accountStatus().then((status) => { if (active) setPhase(status.phase); }).catch(() => undefined);
+    accountStatus().then((status) => { if (active) setPhase(status.phase); }).catch(() => undefined)
+      .finally(() => { if (active) setSettled(true); });
     return () => { active = false; void unlisten.then((stop) => stop()); };
   }, [nativeAvailable]);
 
@@ -44,7 +47,7 @@ export function useYouTubeAccount(nativeAvailable: boolean) {
   }, []);
 
   return {
-    phase, busy, error, profile, device,
+    phase, settled, busy, error, profile, device,
     connect: () => run(signIn),
     disconnect: () => run(signOut),
     cancel: () => { void cancelSignIn().catch(() => undefined); },

@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import type { MusicItem } from '../core/music/types';
 import { SPEEDS } from '../core/settings/settings';
 import { useLyricsOffset } from '../features/settings/useSettings';
+import { setSleepTimer, SLEEP_MINUTES, sleepLabel, useSleepTimer } from '../features/player/useSleepTimer';
 import type { MenuEntry } from './ContextMenu';
 import { Icon, type IconName } from './Icon';
 import { formatOffset, LyricsOffset } from './LyricsOffset';
 import { useMusic } from './MusicContext';
 
-type Sub = 'speed' | 'timing';
+type Sub = 'speed' | 'timing' | 'sleep';
 
 /**
  * The player's "…" menu: the song's own actions (playlist, like, queue, artist, album, link)
@@ -38,6 +39,7 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
+  const sleep = useSleepTimer();
   const [offset] = useLyricsOffset(lyricsTiming ? trackId : null);
 
   useLayoutEffect(() => {
@@ -121,6 +123,19 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
                 </button>
               ))}
             </div>
+          ) : id === 'sleep' ? (
+            <div className="menu-group" role="radiogroup" aria-label="Sleep timer">
+              {(['off', ...SLEEP_MINUTES, 'song'] as const).map((choice) => {
+                const on = choice === 'off' ? sleep.kind === 'off' : choice === 'song' ? sleep.kind === 'song'
+                  : sleep.kind === 'time' && sleep.minutes === choice;
+                return (
+                  <button key={choice} type="button" role="menuitemradio" aria-checked={on} className="menu-check"
+                    onClick={() => setSleepTimer(choice)}>
+                    <span>{choice === 'off' ? 'Off' : choice === 'song' ? 'End of song' : `${choice} min`}</span>{on && <Icon name="check" />}
+                  </button>
+                );
+              })}
+            </div>
           ) : <LyricsOffset trackId={lyricsTiming ? trackId : null} />}
         </div>
       )}
@@ -129,6 +144,7 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
 
   const settings = [
     ...(onRate ? [subRow('speed', 'Speed', 'speed', `${rate}×`)] : []),
+    subRow('sleep', 'Sleep timer', 'moon', sleepLabel(sleep)),
     subRow('timing', 'Lyrics timing', 'lyrics', lyricsTiming ? formatOffset(offset) : 'Off', !lyricsTiming),
     ...(onTypeStyle ? [item({ label: 'Typography style', icon: 'palette', onSelect: onTypeStyle })] : []),
   ];
@@ -144,7 +160,7 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
   return (
     <>
       <button ref={button} type="button" className={className ?? 'ghost-icon'} aria-label="More options" title="More options"
-        aria-expanded={open} aria-haspopup="menu" data-active={rate !== 1 || undefined} onClick={() => setOpen((value) => !value)}>
+        aria-expanded={open} aria-haspopup="menu" data-active={rate !== 1 || sleep.kind !== 'off' || undefined} onClick={() => setOpen((value) => !value)}>
         <Icon name="more" />
       </button>
       {open && createPortal(

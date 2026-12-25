@@ -691,3 +691,66 @@ describe('PlayerController', () => {
     expect(controller.getSnapshot().state).toBe('idle');
   });
 });
+
+describe('resume, sleep timer and dropouts', () => {
+  const saved = (positionSec: number) => ({
+    queue: [makeTrack('yt:a'), makeTrack('yt:b')], index: 0, positionSec, queued: 0, shuffle: false, repeat: 'off' as const,
+  });
+  const make = (resolveSource = vi.fn(async () => 'http://127.0.0.1:1/x')) => ({
+    resolveSource, player: new PlayerController({ engine: engineArg(fakeEngine()), resolveSource }),
+  });
+
+  it('restores paused without fetching, then plays from the saved position', async () => {
+    const { player, resolveSource } = make();
+    player.restore(saved(42));
+    expect(player.getSnapshot()).toMatchObject({ state: 'paused', positionSec: 42, index: 0 });
+    expect(resolveSource).not.toHaveBeenCalled();
+    await player.play();
+    expect(resolveSource).toHaveBeenCalledTimes(1);
+    expect(audio().currentTime).toBe(42);
+    player.dispose();
+  });
+
+  it('starts over when the saved position is the end of the song', async () => {
+    const { player } = make();
+    player.restore(saved(99));
+    await player.play();
+    expect(audio().currentTime).toBe(0);
+    player.dispose();
+  });
+
+  it('never replaces something already playing', async () => {
+    const { player } = make();
+    await player.playTrack(makeTrack('yt:z'));
+    player.restore(saved(10));
+    expect(player.getSnapshot().track?.id).toBe('yt:z');
+    player.dispose();
+  });
+
+  it('retries a dropped song from where it stopped', async () => {
+    const { player } = make();
+    await player.playTrack(makeTrack('yt:a'));
+    audio().currentTime = 30;
+    audio().dispatchEvent(new Event('timeupdate'));
+    audio().error = { code: 2, message: 'gone' };
+    audio().dispatchEvent(new Event('error'));
+    expect(player.getSnapshot()).toMatchObject({ state: 'error', error: { code: 'network' } });
+    audio().currentTime = 0;
+    await player.play();
+    expect(audio().currentTime).toBe(30);
+    player.dispose();
+  });
+
+  it('stops after the current song once, then advances normally', async () => {
+    const { player } = make();
+    await player.playQueue([makeTrack('yt:a'), makeTrack('yt:b')], 0);
+    player.setStopAfterCurrent(true);
+    audio().dispatchEvent(new Event('ended'));
+    await Promise.resolve();
+    expect(player.getSnapshot()).toMatchObject({ state: 'ended', index: 0 });
+    await player.play();
+    audio().dispatchEvent(new Event('ended'));
+    await vi.waitFor(() => expect(player.getSnapshot().index).toBe(1));
+    player.dispose();
+  });
+});

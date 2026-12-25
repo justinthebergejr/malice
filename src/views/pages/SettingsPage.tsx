@@ -136,6 +136,9 @@ function PlaybackSection({ settings, onChange }: SettingsPageProps) {
         <Row title="Autoplay similar songs" hint="When the queue ends, keep going with songs like the last one.">
           <Switch label="Autoplay similar songs" checked={settings.autoplay} onChange={(autoplay) => onChange({ autoplay })} />
         </Row>
+        <Row title="Resume on launch" hint="Open with the last song and queue, paused.">
+          <Switch label="Resume on launch" checked={settings.resume} onChange={(resume) => onChange({ resume })} />
+        </Row>
         <Row title="Speed" hint="Pitch is kept. Music videos follow.">
           <SelectMenu label="Playback speed" value={String(settings.playbackRate)}
             options={SPEEDS.map((rate) => ({ value: String(rate), label: speedLabel(rate) }))}

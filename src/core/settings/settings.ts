@@ -56,6 +56,8 @@ export interface Settings {
   gapless: boolean;
   /** When the queue runs out, keep going with similar songs (YouTube Music radio). */
   autoplay: boolean;
+  /** Open with the last queue and position, paused. */
+  resume: boolean;
   /** Ten band gains in dB (EQ_BANDS order) and the preset they came from, if any. */
   eqGains: number[];
   eqPreset: string | null;
@@ -83,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfadeSec: 0,
   gapless: true,
   autoplay: true,
+  resume: true,
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   eqPreset: 'Flat',
   eqOn: true,
@@ -115,6 +118,7 @@ export function parseSettings(raw: unknown): Settings {
     crossfadeSec: pick(value.crossfadeSec, CROSSFADES, DEFAULT_SETTINGS.crossfadeSec),
     gapless: value.gapless !== false,
     autoplay: value.autoplay !== false,
+    resume: value.resume !== false,
     eqGains: Array.isArray(value.eqGains) && value.eqGains.length === 10
       && value.eqGains.every((g) => typeof g === 'number' && Number.isFinite(g))
       ? (value.eqGains as number[]).map((g) => Math.max(-EQ_LIMIT_DB, Math.min(EQ_LIMIT_DB, Math.round(g * 2) / 2)))
