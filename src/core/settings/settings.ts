@@ -93,6 +93,8 @@ export interface Settings {
   performanceOverlay: boolean;
   /** Keep errors on this device to review and report. */
   crashReports: boolean;
+  /** Look for a new version at start and twice a day. */
+  checkUpdates: boolean;
   /** Let other programs on this computer control playback. */
   controlApi: boolean;
   /** Share the current song through Discord Rich Presence. */
@@ -137,6 +139,7 @@ export const DEFAULT_SETTINGS: Settings = {
   smartCrossfade: false,
   performanceOverlay: false,
   crashReports: false,
+  checkUpdates: true,
   controlApi: false,
   discordRpc: false,
   lastfm: false,
@@ -190,6 +193,7 @@ export function parseSettings(raw: unknown): Settings {
     smartCrossfade: value.smartCrossfade === true,
     performanceOverlay: value.performanceOverlay === true,
     crashReports: value.crashReports === true,
+    checkUpdates: value.checkUpdates !== false,
     controlApi: value.controlApi === true,
     discordRpc: value.discordRpc === true,
     lastfm: value.lastfm === true,

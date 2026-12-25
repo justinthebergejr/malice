@@ -28,6 +28,7 @@ import { ImportDialog } from './views/ImportDialog';
 import { useCrashReports } from './features/crash/useCrashReports';
 import { CrashDialog } from './views/CrashDialog';
 import { useRemote } from './features/remote/useRemote';
+import { useUpdates } from './features/updates/useUpdates';
 import { useSync } from './features/sync/useSync';
 import { useTogether, useTogetherStore } from './features/together/useTogether';
 import { TogetherDialog } from './views/TogetherDialog';
@@ -426,6 +427,7 @@ export default function App() {
   });
   const { open: togetherOpen } = useTogetherStore();
   useSync(desktop);
+  useUpdates(desktop && settings.checkUpdates, setNotice);
 
   const radioFor = useRef<string | null>(null);
   const lastInQueue = snapshot.index >= 0 && snapshot.index === snapshot.queue.length - 1;

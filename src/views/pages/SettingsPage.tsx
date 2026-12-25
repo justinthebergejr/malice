@@ -17,6 +17,7 @@ import { NameInput } from '../NameInput';
 import { PRELOAD_COUNTS, PRELOAD_LIMITS_MB } from '../../core/player/preload';
 import { ShortcutRows } from './ShortcutSettings';
 import { IntegrationsSection } from './IntegrationsSettings';
+import { checkForUpdate, installUpdate, useUpdateState } from '../../features/updates/useUpdates';
 import { openSoundSettings } from '../../features/integrations/integrations';
 import { customPalette } from '../../core/theme/tokens';
 import { isTauri } from '../../core/platform/runtime';
@@ -355,6 +356,7 @@ function AccountSection(props: SettingsPageProps) {
     toolchainVersion, onUpdateToolchain, onClearCache, appVersion, licenses } = props;
   const [used, setUsed] = useState<number | null>(null);
   const [clearing, setClearing] = useState(false);
+  const update = useUpdateState();
   useEffect(() => {
     if (!nativeAvailable) return;
     let active = true;
@@ -397,7 +399,16 @@ function AccountSection(props: SettingsPageProps) {
         </Row>
       </Group>}
       <Group label="About">
-        <Row title="Malice" hint={appVersion ? `Version ${appVersion}` : undefined} />
+        <Row title="Malice" hint={[appVersion && `Version ${appVersion}`, update.error ?? (update.step === 'latest' ? 'Up to date' : null)].filter(Boolean).join(' · ') || undefined}>
+          {isTauri() && (update.step === 'available' || update.step === 'installing'
+            ? <button type="button" className="button-accent" disabled={update.step === 'installing'} onClick={() => void installUpdate()}>
+              {update.step === 'installing' ? `Updating… ${update.percent}%` : `Update to ${update.version} and restart`}</button>
+            : <button type="button" className="button-tonal" disabled={update.step === 'checking'} onClick={() => void checkForUpdate()}>
+              {update.step === 'checking' ? 'Checking…' : 'Check for updates'}</button>)}
+        </Row>
+        {isTauri() && <Row title="Check for updates automatically">
+          <Switch label="Check for updates automatically" checked={settings.checkUpdates} onChange={(checkUpdates) => onChange({ checkUpdates })} />
+        </Row>}
         <Row title="yt-dlp" hint={toolchainVersion ? `Version ${toolchainVersion}` : 'Not installed yet'}>
           <button type="button" className="button-tonal" onClick={onUpdateToolchain} disabled={!nativeAvailable}>Update</button>
         </Row>

@@ -14,6 +14,7 @@ mod crash;
 mod plugins;
 mod remote;
 mod sync;
+mod updates;
 mod mini;
 mod sandbox;
 mod translate;
@@ -785,10 +786,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(shortcuts::plugin())
         .manage(shortcuts::Shortcuts::default())
         .manage(remote::Remote::default())
         .manage(sync::Sync::default())
+        .manage(updates::Updates::default())
         .manage(control::Control::default())
         .manage(plugins::Plugins::default())
         .manage(account::AccountState::default())
@@ -872,6 +875,8 @@ pub fn run() {
             mini::memory_used,
             crash::crash_take,
             remote::remote_state,
+            updates::update_check,
+            updates::update_install,
             sync::sync_status,
             sync::sync_setup,
             sync::sync_off,

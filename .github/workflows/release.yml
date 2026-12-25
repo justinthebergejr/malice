@@ -25,6 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Without it, installed apps would never see this release.
+      - name: Check the update key is there
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret first (docs/development/releasing.md)"; exit 1; }
+
       - name: Draft the release (or reuse it on a re-run)
         id: release
         shell: bash
@@ -105,12 +112,37 @@ jobs:
             { echo "$name<<APPLE_EOF"; echo "$value"; echo "APPLE_EOF"; } >> "$GITHUB_ENV"
           done
 
+      # Windows signing through Azure Artifact Signing, only once it is set up. Tauri signs the
+      # app and its installers with this before it signs the updates.
+      - name: Windows signing
+        if: runner.os == 'Windows' && vars.AZURE_SIGNING_ACCOUNT != ''
+        shell: bash
+        env:
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          cargo install artifact-signing-cli --version 0.12.0 --locked
+          node -e '
+            const { ENDPOINT, ACCOUNT, PROFILE } = process.env;
+            const signCommand = { cmd: "artifact-signing-cli", args: ["-e", ENDPOINT, "-a", ACCOUNT, "-c", PROFILE, "-d", "Malice", "%1"] };
+            require("fs").writeFileSync("src-tauri/tauri.sign.conf.json", JSON.stringify({ bundle: { windows: { signCommand } } }));
+          '
+          echo "SIGN_CONFIG=--config src-tauri/tauri.sign.conf.json" >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@v1
         env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json ${{ env.SIGN_CONFIG }}
+          # The publish job writes latest.json once; parallel builds would overwrite each other.
+          uploadUpdaterJson: false
 
       - uses: actions/attest-build-provenance@v2
         with:
@@ -123,6 +155,17 @@ jobs:
     needs: [create-release, build]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Tell installed apps about this version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          gh release download "v$version" --pattern '*.sig' --dir signatures
+          node scripts/update-manifest.mjs signatures "$version" "${{ github.repository }}"
+          gh release upload "v$version" signatures/latest.json --clobber
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

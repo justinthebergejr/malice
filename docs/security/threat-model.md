@@ -59,7 +59,9 @@ user → webview (React, renders third-party text)
   "compromised release" case; not done yet, recorded as future work.
 - Unsigned builds. Telling a user to strip the quarantine attribute is itself a risk,
   so the write-up recommends building from source instead.
-- No code signing means no auto-update integrity story; updates are manual and out of scope.
+- Updates are signed with Malice's own key (`updates.rs`), whose private half is a GitHub Actions
+  secret and has no passphrase: anyone who could read that secret or change the release workflow
+  could ship an update. Installers themselves aren't signed until the certificates exist.
 - The loopback token appears in the page's media URL, which is visible to anything that
   can read the webview's DOM or logs.
 

@@ -43,6 +43,7 @@
 - Parametric EQ, AutoEq headphone corrections, crossfeed, limiter and a sound profile per output device
 - Lyric translation and romanization (through Google Translate, off by default), and lyric cards to share
 - Listen together: connect directly to a friend's app and hear the same song at the same time
+- Updates itself from GitHub releases, checking each one's signature
 - Picks up where you left off, with a sleep timer and shortcuts that work from any app
 - Local audio files
 - Media keys and your system's media controls
