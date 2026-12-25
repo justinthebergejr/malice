@@ -61,6 +61,9 @@ mod imp {
         let writable = writable.map_or_else(|| tmp.clone(), |dir| real(dir.to_path_buf()));
         let bin = real(bin.to_path_buf());
         let mut command = Command::new(SANDBOX);
+        // Programs yt-dlp starts (its JavaScript runtime) fail from a folder they can't read,
+        // such as a development checkout in the home folder.
+        command.current_dir(&writable);
         for (name, path) in [("HOME", real(home.into())), ("BIN", bin.clone()), ("WRITABLE", writable), ("TMP", tmp)] {
             let mut parameter = std::ffi::OsString::from(format!("{name}="));
             parameter.push(path);
@@ -90,6 +93,7 @@ mod imp {
             let inside = cache.join("ok");
             assert!(ok("/usr/bin/touch", &[inside.as_os_str()], &cache));
             assert!(ok("/bin/cat", &[inside.as_os_str()], &cache));
+            assert!(ok("/bin/ls", &[std::ffi::OsStr::new(".")], &cache), "it starts somewhere it can read");
             std::fs::remove_dir_all(&cache).ok();
         }
     }
