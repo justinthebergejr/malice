@@ -8,9 +8,10 @@ export type IconName =
   | 'panel-collapse' | 'panel-expand' | 'folder' | 'checks' | 'artist' | 'album' | 'sign-out'
   | 'verified' | 'channel' | 'video' | 'music' | 'fullscreen' | 'fullscreen-exit' | 'theater' | 'check'
   | 'lyrics' | 'info' | 'plus' | 'edit' | 'trash' | 'playlist-add' | 'arrow-up' | 'arrow-down' | 'speed' | 'palette'
-  | 'speaker' | 'plug' | 'sparkles' | 'waveform' | 'immersive' | 'typography' | 'pin' | 'radio' | 'server' | 'moon' | 'chart' | 'download';
+  | 'speaker' | 'plug' | 'sparkles' | 'waveform' | 'immersive' | 'typography' | 'pin' | 'radio' | 'server' | 'moon' | 'chart' | 'download' | 'pip';
 
 const PATHS: Record<IconName, ReactNode> = {
+  pip: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><rect x="12" y="12" width="6" height="4.5" rx="0.8" fill="currentColor" /></>,
   chart: <path d="M5 19.5v-6M12 19.5v-15M19 19.5v-10" />,
   download: <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
   moon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />,

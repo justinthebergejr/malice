@@ -6,6 +6,14 @@ import { AmbientBackground } from './AmbientBackground';
 
 export { Icon } from './Icon';
 
+/** The palette as the CSS variables every view uses. */
+export function paletteStyle(palette: ArtworkPalette): CSSProperties {
+  return {
+    '--accent': palette.accent, '--on-accent': palette.onAccent, '--accent-soft': palette.accentSoft,
+    '--scrubber-accent': palette.scrubber ?? palette.accent,
+  } as CSSProperties;
+}
+
 /**
  * Shared product frame: title bar, navigation, main panel, and the persistent player.
  */
@@ -26,8 +34,7 @@ export function AppShell({ children, player, titleBar, nav, overlay, palette = C
 }) {
   const gradient = artworkInspired ? palette.gradient ?? NEUTRAL_GRADIENT : NEUTRAL_GRADIENT;
   const style = {
-    '--accent': palette.accent, '--on-accent': palette.onAccent, '--accent-soft': palette.accentSoft,
-    '--scrubber-accent': palette.scrubber ?? palette.accent,
+    ...paletteStyle(palette),
     '--artwork-glow': artworkInspired && palette.glow ? `url("${palette.glow}")` : undefined,
     '--ambient-1': gradient[0], '--ambient-2': gradient[1],
     '--ambient-3': gradient[2], '--ambient-4': gradient[3],

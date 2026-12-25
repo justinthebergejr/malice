@@ -1,3 +1,4 @@
+import { fadeInBars, type TrackShape } from '../audio/shape';
 import type { Track } from '../library/types';
 import type {
   PlayerControllerOptions,
@@ -81,6 +82,11 @@ export class PlayerController {
   private fading: { element: HTMLAudioElement; objectUrl: string | null; timer: number } | null = null;
   private crossfadeSec = 0;
   private gapless = false;
+  private smart = false;
+  private readonly analyze: PlayerControllerOptions['analyze'];
+  private readonly shapes = new WeakMap<Track, TrackShape | null>();
+  private currentUrl: string | null = null;
+  private spareUrl: string | null = null;
   private readonly durationHint: (track: Track) => number;
   private stopAfterCurrent = false;
   /** When the watchdog last ran: a long gap means the computer slept, not that audio stalled. */
@@ -90,6 +96,7 @@ export class PlayerController {
     this.engine = options.engine;
     this.resolveSource = options.resolveSource;
     this.durationHint = options.durationHint ?? (() => 0);
+    this.analyze = options.analyze;
     this.element = new Audio();
     this.element.crossOrigin = 'anonymous';
     this.element.preload = 'auto';
@@ -274,6 +281,7 @@ export class PlayerController {
     }
 
     this.attachSource(prepared.src, prepared.objectUrl);
+    this.currentUrl = prepared.src;
     this.sourceReady = true;
     if (startAt > 0) {
       this.element.currentTime = startAt;
@@ -793,7 +801,8 @@ export class PlayerController {
   }
 
   /** Crossfade length in seconds (0: off) and gapless starts. */
-  setTransitions(crossfadeSec: number, gapless: boolean): void {
+  setTransitions(crossfadeSec: number, gapless: boolean, smart = false): void {
+    this.smart = smart;
     this.crossfadeSec = Number.isFinite(crossfadeSec) ? Math.max(0, Math.min(12, crossfadeSec)) : 0;
     this.gapless = gapless;
     if (this.crossfadeSec === 0 && !gapless) this.dropSpare();
@@ -811,11 +820,36 @@ export class PlayerController {
     const raw = this.element.duration;
     const total = this.duration > 0 ? this.duration : Number.isFinite(raw) ? raw : 0;
     if (total <= 0) return;
-    const remaining = total - this.element.currentTime;
+    // Smart: fade out from the last sound rather than the end of the file, over whole bars.
+    const smart = this.smart && this.crossfadeSec > 0;
+    if (smart && this.element.currentTime > 10) void this.learnShape(this.current, this.currentUrl);
+    const shape = smart && this.current ? this.shapes.get(this.current) ?? null : null;
+    const fade = shape ? fadeInBars(this.crossfadeSec, shape.bpm) : this.crossfadeSec;
+    const remaining = (shape ? Math.min(total, shape.end) : total) - this.element.currentTime;
     const track = this.queue[next];
     if ((!this.spareFor || this.spareFor.track !== track) && remaining <= this.crossfadeSec + 15) void this.prepareSpare(next);
-    if (this.crossfadeSec > 0 && remaining <= this.crossfadeSec && total > this.crossfadeSec * 2) this.adoptSpare(this.crossfadeSec);
+    if (fade > 0 && remaining <= fade && total > fade * 2) this.adoptSpare(fade);
   }
+
+  /** Measure a song once; a failure leaves it with an ordinary crossfade. */
+  private async learnShape(track: Track | null, url: string | null): Promise<TrackShape | null> {
+    if (!track || !url || !this.analyze) return null;
+    const known = this.shapes.get(track);
+    if (known !== undefined) return known;
+    this.shapes.set(track, null);
+    const shape = await this.analyze(url).catch(() => null);
+    this.shapes.set(track, shape);
+    return shape;
+  }
+
+  /** Seconds of audio ready ahead of the current position. */
+  bufferedAhead = (): number => {
+    const { buffered, currentTime } = this.element;
+    for (let at = 0; at < (buffered?.length ?? 0); at += 1) {
+      if (buffered.start(at) <= currentTime + 0.1 && buffered.end(at) > currentTime) return buffered.end(at) - currentTime;
+    }
+    return 0;
+  };
 
   private async prepareSpare(index: number): Promise<void> {
     const track = this.queue[index];
@@ -848,7 +882,13 @@ export class PlayerController {
         element.addEventListener('canplay', done);
       });
       if (token !== this.spareToken || this.spareFor?.track !== track) return;
+      this.spareUrl = prepared.src;
       this.spareFor.ready = element.readyState >= 2;
+      if (this.smart && this.crossfadeSec > 0) {
+        const lead = (await this.learnShape(track, prepared.src))?.lead ?? 0;
+        // Still waiting to play: start it at its first sound.
+        if (lead > 0.2 && token === this.spareToken && this.spareFor?.track === track) element.currentTime = lead - 0.05;
+      }
     } catch {
       if (token === this.spareToken) this.spareFor = null;
     }
@@ -870,6 +910,7 @@ export class PlayerController {
     this.spareToken += 1;
     this.objectUrl = this.spareObjectUrl;
     this.spareObjectUrl = null;
+    this.currentUrl = this.spareUrl;
     this.current = target.track;
     this.index = target.index;
     this.sourceReady = true;

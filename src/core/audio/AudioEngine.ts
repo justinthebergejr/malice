@@ -6,15 +6,23 @@
  * and a cross-origin media element that is connected here silently yields zeroes —
  * which is why every byte is served by the Rust loopback server with CORS headers.
  *
- * chain: <audio> -> source -> lane gain -> 10x biquad -> gain -> analyser -> destination
+ * chain: <audio> -> source -> lane gain -> 10x biquad -> preamp -> parametric bands
+ *        -> (crossfeed) -> gain -> (leveler) -> (limiter) -> analyser -> destination
+ *
+ * Stages in brackets are only connected while switched on.
  *
  * Two elements can be attached (the player's own and the one it crossfades into); each
  * has its own lane gain, so one fades out while the other fades in through the same EQ.
  */
 
+import type { Band, Crossfeed, Curve } from './parametric';
+
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
 export const EQ_Q = 1.1;
+const LIMIT_DB = -1;
+/** How much of the other channel each ear hears. */
+const CROSSFEED = { low: 0.2, medium: 0.32, high: 0.45 } as const;
 
 export class AudioEngine {
   readonly ctx: AudioContext;
@@ -25,6 +33,13 @@ export class AudioEngine {
   private readonly leveler: DynamicsCompressorNode;
   private readonly makeup: GainNode;
   private leveling = false;
+  private readonly preamp: GainNode;
+  private readonly toneOut: GainNode;
+  private bands: BiquadFilterNode[] = [];
+  private crossfeed: { input: ChannelSplitterNode; output: ChannelMergerNode; direct: GainNode[]; cross: GainNode[] } | null = null;
+  private crossfeedLevel: Crossfeed = 'off';
+  private limiter: { input: DynamicsCompressorNode; output: GainNode } | null = null;
+  private limiting = false;
   private readonly lanes = new Map<HTMLMediaElement, { source: MediaElementAudioSourceNode; lane: GainNode }>();
   private eqOn = true;
   private readonly gains: number[] = EQ_BANDS.map(() => 0);
@@ -52,7 +67,11 @@ export class AudioEngine {
     for (let i = 0; i < this.filters.length - 1; i += 1) {
       this.filters[i].connect(this.filters[i + 1]);
     }
-    this.filters[this.filters.length - 1].connect(this.gain);
+    this.preamp = this.ctx.createGain();
+    this.toneOut = this.ctx.createGain();
+    this.filters[this.filters.length - 1].connect(this.preamp);
+    this.preamp.connect(this.toneOut);
+    this.toneOut.connect(this.gain);
     this.gain.connect(this.analyser);
     this.analyser.connect(this.ctx.destination);
     // Volume leveling: a slow, gentle compressor plus make-up gain, switched in or out of
@@ -68,18 +87,114 @@ export class AudioEngine {
     this.leveler.connect(this.makeup);
   }
 
-  /** Even out loudness between songs. Rewires gain → (leveler →) analyser in place. */
+  /** Even out loudness between songs. */
   setNormalize(on: boolean) {
     if (on === this.leveling) return;
     this.leveling = on;
+    this.rewire();
+  }
+
+  /** Catch peaks just under full scale, so boosted bands don't distort. */
+  setLimiter(on: boolean) {
+    if (on === this.limiting) return;
+    this.limiting = on;
+    if (on && !this.limiter) {
+      const input = this.ctx.createDynamicsCompressor();
+      input.threshold.value = LIMIT_DB;
+      input.knee.value = 0;
+      input.ratio.value = 20;
+      input.attack.value = 0.002;
+      input.release.value = 0.15;
+      // The node adds its own make-up gain, (full-scale reduction)^0.6: take it back out.
+      const output = this.ctx.createGain();
+      output.gain.value = 10 ** ((LIMIT_DB * (1 - 1 / 20) * 0.6) / 20);
+      input.connect(output);
+      this.limiter = { input, output };
+    }
+    this.rewire();
+  }
+
+  /** Let each ear hear a little of the other channel, as speakers do (for headphones). */
+  setCrossfeed(level: Crossfeed) {
+    if (level === this.crossfeedLevel) return;
+    this.crossfeedLevel = level;
+    if (level !== 'off') {
+      if (!this.crossfeed) this.crossfeed = this.buildCrossfeed();
+      const amount = CROSSFEED[level];
+      // The two add up to at most the original level, so crossfeed never clips.
+      for (const node of this.crossfeed.cross) node.gain.value = amount / (1 + amount);
+      for (const node of this.crossfeed.direct) node.gain.value = 1 / (1 + amount);
+    }
+    this.rewire();
+  }
+
+  private buildCrossfeed() {
+    // Mono songs become two equal channels first; a splitter would leave the right one silent.
+    this.toneOut.channelCount = 2;
+    this.toneOut.channelCountMode = 'explicit';
+    const input = this.ctx.createChannelSplitter(2);
+    const output = this.ctx.createChannelMerger(2);
+    const direct: GainNode[] = [];
+    const cross: GainNode[] = [];
+    for (const channel of [0, 1]) {
+      const straight = this.ctx.createGain();
+      input.connect(straight, channel);
+      straight.connect(output, 0, channel);
+      direct.push(straight);
+      const shadow = this.ctx.createBiquadFilter();
+      shadow.type = 'lowpass';
+      shadow.frequency.value = 700;
+      shadow.Q.value = 0.5;
+      const delay = this.ctx.createDelay(0.01);
+      delay.delayTime.value = 0.0003;
+      const level = this.ctx.createGain();
+      input.connect(shadow, channel);
+      shadow.connect(delay);
+      delay.connect(level);
+      level.connect(output, 0, 1 - channel);
+      cross.push(level);
+    }
+    return { input, output, direct, cross };
+  }
+
+  /** Parametric EQ and headphone correction, applied one after the other. */
+  setCurves(curves: Curve[]) {
+    const active = curves.filter((curve) => curve.on);
+    this.preamp.gain.value = 10 ** (active.reduce((sum, curve) => sum + curve.preamp, 0) / 20);
+    const wanted: Band[] = active.flatMap((curve) => curve.bands);
+    if (wanted.length !== this.bands.length) {
+      this.preamp.disconnect();
+      for (const node of this.bands) node.disconnect();
+      while (this.bands.length > wanted.length) this.bands.pop();
+      while (this.bands.length < wanted.length) this.bands.push(this.ctx.createBiquadFilter());
+      let tail: AudioNode = this.preamp;
+      for (const node of this.bands) { tail.connect(node); tail = node; }
+      tail.connect(this.toneOut);
+    }
+    wanted.forEach((band, index) => {
+      const node = this.bands[index];
+      node.type = band.type === 'peak' ? 'peaking' : band.type;
+      node.frequency.value = Math.min(band.hz, this.ctx.sampleRate / 2);
+      node.Q.value = band.q;
+      node.gain.value = band.gain;
+    });
+  }
+
+  /** Reconnects the optional stages between the tone controls and the analyser. */
+  private rewire() {
+    this.toneOut.disconnect();
+    this.crossfeed?.output.disconnect();
     this.gain.disconnect();
     this.makeup.disconnect();
-    if (on) {
-      this.gain.connect(this.leveler);
-      this.makeup.connect(this.analyser);
-    } else {
-      this.gain.connect(this.analyser);
-    }
+    this.limiter?.output.disconnect();
+    if (this.crossfeed && this.crossfeedLevel !== 'off') {
+      this.toneOut.connect(this.crossfeed.input);
+      this.crossfeed.output.connect(this.gain);
+    } else this.toneOut.connect(this.gain);
+    let tail: AudioNode = this.gain;
+    if (this.leveling) { tail.connect(this.leveler); tail = this.makeup; }
+    if (this.limiting && this.limiter) { tail.connect(this.limiter.input); tail = this.limiter.output; }
+    tail.connect(this.analyser);
   }
 
   /** Idempotent: the source is created exactly once per element. */

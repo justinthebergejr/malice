@@ -4,6 +4,8 @@ import type { MusicItem } from '../core/music/types';
 import { SPEEDS } from '../core/settings/settings';
 import { useLyricsOffset } from '../features/settings/useSettings';
 import { setSleepTimer, SLEEP_MINUTES, sleepLabel, useSleepTimer } from '../features/player/useSleepTimer';
+import { toggleMini } from '../core/platform/mini';
+import { isTauri } from '../core/platform/runtime';
 import type { MenuEntry } from './ContextMenu';
 import { Icon, type IconName } from './Icon';
 import { formatOffset, LyricsOffset } from './LyricsOffset';
@@ -146,6 +148,7 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
     ...(onRate ? [subRow('speed', 'Speed', 'speed', `${rate}×`)] : []),
     subRow('sleep', 'Sleep timer', 'moon', sleepLabel(sleep)),
     subRow('timing', 'Lyrics timing', 'lyrics', lyricsTiming ? formatOffset(offset) : 'Off', !lyricsTiming),
+    ...(isTauri() ? [item({ label: 'Mini player', icon: 'pip', onSelect: () => void toggleMini().catch(() => music.notify('Mini player unavailable')) })] : []),
     ...(onTypeStyle ? [item({ label: 'Typography style', icon: 'palette', onSelect: onTypeStyle })] : []),
   ];
 

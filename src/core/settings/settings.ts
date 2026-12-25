@@ -4,6 +4,7 @@
  * store). Unknown or malformed values fall back to defaults instead of breaking startup.
  */
 
+import { NO_CURVE, parseCurve, parseHeadphone, type Crossfeed, type Curve, type HeadphoneCurve } from '../audio/parametric';
 import { PRELOAD_COUNTS, PRELOAD_LIMITS_MB } from '../player/preload';
 import { parseShortcuts, type ShortcutKeys } from '../platform/shortcuts';
 
@@ -70,6 +71,17 @@ export interface Settings {
   eqGains: number[];
   eqPreset: string | null;
   eqOn: boolean;
+  /** The listener's own parametric bands, and a correction for their headphones. */
+  parametric: Curve;
+  headphone: HeadphoneCurve | null;
+  crossfeed: Crossfeed;
+  limiter: boolean;
+  /** Remember the equalizer separately for each output device. */
+  soundPerDevice: boolean;
+  /** Fit crossfades to each song: skip silence and last whole bars. */
+  smartCrossfade: boolean;
+  /** Startup, loading, memory and buffer figures over the app. */
+  performanceOverlay: boolean;
   /** Share the current song through Discord Rich Presence. */
   discordRpc: boolean;
   /** Last.fm scrobbles and "now playing" (keys and session are in the credential store). */
@@ -100,6 +112,13 @@ export const DEFAULT_SETTINGS: Settings = {
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   eqPreset: 'Flat',
   eqOn: true,
+  parametric: NO_CURVE,
+  headphone: null,
+  crossfeed: 'off',
+  limiter: false,
+  soundPerDevice: false,
+  smartCrossfade: false,
+  performanceOverlay: false,
   discordRpc: false,
   lastfm: false,
 };
@@ -140,6 +159,13 @@ export function parseSettings(raw: unknown): Settings {
     eqPreset: typeof value.eqPreset === 'string' && value.eqPreset in EQ_PRESETS ? value.eqPreset
       : value.eqPreset === null ? null : DEFAULT_SETTINGS.eqPreset,
     eqOn: value.eqOn !== false,
+    parametric: parseCurve(value.parametric),
+    headphone: parseHeadphone(value.headphone),
+    crossfeed: pick(value.crossfeed, ['off', 'low', 'medium', 'high'] as const, DEFAULT_SETTINGS.crossfeed),
+    limiter: value.limiter === true,
+    soundPerDevice: value.soundPerDevice === true,
+    smartCrossfade: value.smartCrossfade === true,
+    performanceOverlay: value.performanceOverlay === true,
     discordRpc: value.discordRpc === true,
     lastfm: value.lastfm === true,
   };

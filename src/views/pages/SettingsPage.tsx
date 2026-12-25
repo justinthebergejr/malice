@@ -1,3 +1,5 @@
+import { canChooseOutput, outputsAreSystemWide, revealOutputs } from '../../core/platform/outputs';
+import { useOutputs } from '../../features/audio/useOutputs';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AccountPhase, AccountProfile } from '../../core/platform/account';
 import {
@@ -131,6 +133,9 @@ function PlaybackSection({ settings, onChange }: SettingsPageProps) {
             options={CROSSFADES.map((sec) => ({ value: String(sec), label: sec === 0 ? 'Off' : `${sec} s` }))}
             onChange={(value) => onChange({ crossfadeSec: Number(value) })} />
         </Row>
+        {settings.crossfadeSec > 0 && <Row title="Smart crossfade" hint="Skips silence and lasts whole bars of the beat.">
+          <Switch label="Smart crossfade" checked={settings.smartCrossfade} onChange={(smartCrossfade) => onChange({ smartCrossfade })} />
+        </Row>}
         <Row title="Gapless playback" hint={settings.crossfadeSec > 0 ? 'Crossfade already joins songs.' : 'Start the next song the instant this one ends, for live albums and mixes.'}>
           <Switch label="Gapless playback" checked={settings.gapless} onChange={(gapless) => onChange({ gapless })} />
         </Row>
@@ -172,12 +177,17 @@ function AudioSection({ settings, onChange, nativeAvailable }: SettingsPageProps
   return (
     <>
       <Group label="Output">
-        {isTauri() && <Row title="Output device" hint="Malice plays through the system output. Pick the speaker or headphones in your system's Sound settings.">
-          <button type="button" className="button-tonal" disabled={!nativeAvailable}
-            onClick={() => void openSoundSettings().catch(() => undefined)}>Sound settings</button>
-        </Row>}
+        {isTauri() && <OutputRow nativeAvailable={nativeAvailable} />}
         <Row title="Normalize volume" hint="Keep every song at a similar loudness.">
           <Switch label="Normalize volume" checked={settings.normalize} onChange={(normalize) => onChange({ normalize })} />
+        </Row>
+        <Row title="Limiter" hint="Stops boosted sound from distorting.">
+          <Switch label="Limiter" checked={settings.limiter} onChange={(limiter) => onChange({ limiter })} />
+        </Row>
+        <Row title="Crossfeed" hint="Blends the channels slightly, for headphones.">
+          <SelectMenu label="Crossfeed" value={settings.crossfeed} onChange={(crossfeed) => onChange({ crossfeed })} options={[
+            { value: 'off', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' },
+          ]} />
         </Row>
       </Group>
       <Group label="Equalizer">
@@ -185,9 +195,29 @@ function AudioSection({ settings, onChange, nativeAvailable }: SettingsPageProps
           <Switch label="Equalizer on" checked={settings.eqOn} onChange={(eqOn) => onChange({ eqOn })} />
           <button type="button" className="button-tonal" onClick={() => setEqOpen(true)}>Open equalizer</button>
         </Row>
+        {isTauri() && canChooseOutput() && <Row title="Remember per device" hint="Each output keeps its own equalizer.">
+          <Switch label="Remember per device" checked={settings.soundPerDevice} onChange={(soundPerDevice) => onChange({ soundPerDevice })} />
+        </Row>}
       </Group>
       {eqOpen && <EqualizerDialog settings={settings} onChange={onChange} onClose={() => setEqOpen(false)} />}
     </>
+  );
+}
+
+function OutputRow({ nativeAvailable }: { nativeAvailable: boolean }) {
+  const { outputs, select, refresh } = useOutputs(canChooseOutput());
+  const [error, setError] = useState<string | null>(null);
+  const failed = (failure: unknown) => setError(typeof failure === 'string' ? failure : 'Could not switch to that device');
+  return (
+    <Row title="Output device" hint={error ?? (outputsAreSystemWide() ? 'Changes the output for every app.' : undefined)}>
+      {outputs.devices.length > 0 && <SelectMenu label="Output device" value={outputs.current ?? ''}
+        options={outputs.devices.map((device) => ({ value: device.id, label: device.name }))}
+        onChange={(id) => { setError(null); void select(id).catch(failed); }} />}
+      {canChooseOutput() && !outputsAreSystemWide() && outputs.devices.length === 0 && <button type="button" className="button-tonal"
+        onClick={() => void revealOutputs().then(refresh).catch(() => setError('Device names need microphone permission. Nothing is recorded.'))}>Choose device</button>}
+      <button type="button" className="button-tonal" disabled={!nativeAvailable}
+        onClick={() => void openSoundSettings().catch(() => undefined)}>Sound settings</button>
+    </Row>
   );
 }
 
@@ -312,6 +342,9 @@ function AccountSection(props: SettingsPageProps) {
         <Row title="Malice" hint={appVersion ? `Version ${appVersion}` : undefined} />
         <Row title="yt-dlp" hint={toolchainVersion ? `Version ${toolchainVersion}` : 'Not installed yet'}>
           <button type="button" className="button-tonal" onClick={onUpdateToolchain} disabled={!nativeAvailable}>Update</button>
+        </Row>
+        <Row title="Performance overlay" hint="Startup, song load, buffer and memory.">
+          <Switch label="Performance overlay" checked={settings.performanceOverlay} onChange={(performanceOverlay) => onChange({ performanceOverlay })} />
         </Row>
         {licenses && (
           <details className="settings-licenses">

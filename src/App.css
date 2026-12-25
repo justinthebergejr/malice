@@ -612,6 +612,7 @@ h1, h2, h3, p { margin: 0; }
 .track-row[data-unavailable] { opacity: 0.45; }
 .col-index { position: relative; display: grid; place-items: center; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .row-play { position: absolute; inset: 0; display: grid; place-items: center; padding: 0; border: 0; opacity: 0; color: var(--text); }
+.row-play:disabled { opacity: 0; }
 .row-play:hover:not(:disabled) { background: transparent; }
 .row-play .icon { width: 16px; height: 16px; }
 .track-row:not(.track-head):hover .row-play:not(:disabled),
@@ -3253,3 +3254,23 @@ h1, h2, h3, p { margin: 0; }
 .import-progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .import-missing { max-height: 180px; margin: 8px 0 0; padding-left: 18px; overflow-y: auto; color: var(--muted); font-size: 13px; }
 .product-shell[data-ambient] :is(.stats-totals > div, .stats-bars) { background: var(--glass); }
+
+/* ---- Parametric equalizer, performance overlay, mini player window ------------------ */
+.eq-preamp { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.eq-preamp input { flex: 1; min-width: 0; }
+.eq-preamp .eq-value { min-width: 56px; text-align: right; }
+.eq-parametric { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.eq-parametric[data-off] { opacity: 0.45; }
+.eq-parametric li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.eq-number { display: inline-flex; flex: 1; align-items: center; gap: 6px; min-width: 88px; color: var(--muted); font-size: 12px; }
+.eq-number input { width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
+.eq-number input:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); outline: none; }
+.performance-overlay { position: fixed; z-index: 60; left: 12px; bottom: 12px; display: grid; gap: 4px; margin: 0; padding: 10px 14px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.performance-overlay > div { display: flex; justify-content: space-between; gap: 18px; }
+.performance-overlay dt { color: var(--muted); }
+.performance-overlay dd { margin: 0; }
+.mini-window { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 12px; overflow: hidden; background: var(--surface); color: var(--text); user-select: none; cursor: default; }
+.mini-window::after { content: ''; position: absolute; left: 0; bottom: 0; width: var(--progress); height: 2px; background: var(--accent); }
+.mini-window .art, .mini-window .track-artwork { flex: none; width: 60px; height: 60px; border-radius: 8px; pointer-events: none; }
+.mini-window-text { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; height: 100%; }
+.mini-window-controls { display: flex; align-items: center; }

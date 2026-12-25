@@ -1,4 +1,5 @@
 import { getAudioEngine } from '../audio/AudioEngine';
+import { analyzeSource } from '../audio/shape';
 import { resolveTrackSource, sourceDuration } from '../platform/media';
 import { PlayerController } from './PlayerController';
 
@@ -15,6 +16,7 @@ export function getPlayerController(): PlayerController {
   if (!controller) {
     controller = new PlayerController({
       engine: getAudioEngine(),
+      analyze: analyzeSource,
       resolveSource: resolveTrackSource,
       durationHint: (track) => sourceDuration(track.id),
     });

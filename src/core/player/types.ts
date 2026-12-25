@@ -1,3 +1,4 @@
+import type { TrackShape } from '../audio/shape';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { Track } from '../library/types';
 
@@ -41,5 +42,7 @@ export interface PlayerControllerOptions {
   engine: AudioEngine;
   resolveSource: (track: Track) => Promise<string>;
   /** The source's own length for a track, once resolved, for tracks whose metadata has none. */
+  /** Silence and tempo of a loaded source, for smart crossfades. */
+  analyze?: (url: string) => Promise<TrackShape | null>;
   durationHint?: (track: Track) => number;
 }

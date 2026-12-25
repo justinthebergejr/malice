@@ -8,6 +8,8 @@ mod stream;
 mod fast_resolver;
 mod bootstrap;
 mod artwork;
+mod audio_output;
+mod mini;
 mod library_fs;
 mod media_cache;
 mod media_server;
@@ -763,7 +765,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Hidden helper windows must not keep the app alive after the main window closes.
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                for label in [account::SIGN_IN_WINDOW, fast_resolver::WINDOW] {
+                for label in [account::SIGN_IN_WINDOW, fast_resolver::WINDOW, mini::WINDOW] {
                     if let Some(helper) = window.app_handle().get_webview_window(label) {
                         let _ = helper.destroy();
                     }
@@ -829,6 +831,10 @@ pub fn run() {
             lastfm_sign_out,
             lastfm_track,
             open_sound_settings,
+            audio_output::output_devices,
+            audio_output::output_select,
+            mini::mini_toggle,
+            mini::memory_used,
             shortcuts::shortcuts_set,
             music_rate,
             music_rating,

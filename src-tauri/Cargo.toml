@@ -41,6 +41,8 @@ discord-rich-presence = "1"
 # Last.fm request signatures.
 md5 = "0.7"
 png = "0.18"
+# The performance overlay's memory figure.
+memory-stats = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

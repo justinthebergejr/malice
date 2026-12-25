@@ -25,6 +25,10 @@ import { useLocalIndex } from './features/library/useLocalSearch';
 import { StatsPage } from './views/pages/StatsPage';
 import { LocalCollectionPage } from './views/pages/LocalPages';
 import { ImportDialog } from './views/ImportDialog';
+import { useDeviceSound } from './features/audio/useOutputs';
+import { MiniLink } from './features/mini/MiniLink';
+import { markStarted } from './features/performance/usePerformance';
+import { PerformanceOverlay } from './views/PerformanceOverlay';
 import { useRecovery } from './features/player/useRecovery';
 import { useSession } from './features/player/useSession';
 import { prefetchMusicVideo, useMusicVideo, warmVideoFor } from './features/player/useMusicVideo';
@@ -199,7 +203,16 @@ export default function App() {
     settings.eqGains.forEach((db, index) => engine.setBandGain(index, db));
     engine.setEqEnabled(settings.eqOn);
   }, [engine, settings.eqGains, settings.eqOn]);
-  useEffect(() => { player.setTransitions(settings.crossfadeSec, settings.gapless); }, [player, settings.crossfadeSec, settings.gapless]);
+  useEffect(() => { engine.setLimiter(settings.limiter); }, [engine, settings.limiter]);
+  useEffect(() => { engine.setCrossfeed(settings.crossfeed); }, [engine, settings.crossfeed]);
+  useEffect(() => {
+    engine.setCurves(settings.headphone ? [settings.headphone, settings.parametric] : [settings.parametric]);
+  }, [engine, settings.headphone, settings.parametric]);
+  useDeviceSound(settings, changeSettings);
+  useEffect(markStarted, []);
+  useEffect(() => {
+    player.setTransitions(settings.crossfadeSec, settings.gapless, settings.smartCrossfade);
+  }, [player, settings.crossfadeSec, settings.gapless, settings.smartCrossfade]);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = lightTheme ? 'light' : 'dark';
   }, [lightTheme]);
@@ -1007,6 +1020,12 @@ export default function App() {
           <ContextMenu request={menu} onClose={() => setMenu(null)} />
           {dialogs}
           {account.device && <DeviceSignIn device={account.device} onCancel={account.cancel} />}
+          {desktop && <MiniLink song={song} playing={snapshot.state === 'playing' || snapshot.state === 'loading'} positionSec={snapshot.positionSec}
+            durationSec={snapshot.durationSec} palette={palette} light={lightTheme} onAction={(action) => {
+              if (action === 'play-pause') togglePlay();
+              else void (action === 'next' ? player.next() : player.previous());
+            }} />}
+          <PerformanceOverlay player={player} snapshot={snapshot} enabled={settings.performanceOverlay} />
           <div className="notice" role="status" aria-live="polite" data-visible={notice ? true : undefined}>{notice}</div>
         </>}>
         {page}
