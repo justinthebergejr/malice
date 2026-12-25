@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { INTERLUDE_MS, wordProgress, type LyricLine, type LyricWord } from '../core/lyrics/types';
+import type { LineExtra } from '../core/platform/translate';
 import { reducedMotion } from './videoMorph';
 import type { LyricsState } from '../features/lyrics/useLyrics';
 
@@ -57,16 +58,17 @@ function glideTo(box: HTMLElement, top: number, activeIndex: number) {
 }
 
 type Item =
-  | { kind: 'line'; line: LyricLine; startMs: number; endMs: number }
+  /** `at` is the line's place in the song's lyrics, without the gaps. */
+  | { kind: 'line'; line: LyricLine; at: number; startMs: number; endMs: number }
   | { kind: 'gap'; startMs: number; endMs: number };
 
 /** Lines, with breathing dots wherever the singer pauses long enough. */
 export function lyricItems(lines: LyricLine[]): Item[] {
   const items: Item[] = [];
   let previousEnd = 0;
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     if (line.startMs - previousEnd >= INTERLUDE_MS) items.push({ kind: 'gap', startMs: previousEnd, endMs: line.startMs });
-    items.push({ kind: 'line', line, startMs: line.startMs, endMs: line.endMs });
+    items.push({ kind: 'line', line, at, startMs: line.startMs, endMs: line.endMs });
     previousEnd = Math.max(previousEnd, line.endMs || line.startMs);
   }
   return items;
@@ -88,7 +90,7 @@ export function activeItem(items: Item[], ms: number): number {
  * are sung, pauses show breathing dots, and clicking a line seeks to it. Word fills are
  * written straight to the DOM each frame, so React only re-renders when the line changes.
  */
-export function LyricsView({ state, currentTime, durationSec = 0, onSeek, variant, emptyLabel = 'No lyrics for this song' }: {
+export function LyricsView({ state, currentTime, durationSec = 0, onSeek, variant, extras = null, emptyLabel = 'No lyrics for this song' }: {
   state: LyricsState;
   /** The audio clock in seconds. */
   currentTime?: () => number;
@@ -96,6 +98,8 @@ export function LyricsView({ state, currentTime, durationSec = 0, onSeek, varian
   durationSec?: number;
   onSeek?: (seconds: number) => void;
   variant: 'panel' | 'theater';
+  /** Romanization and translation, one per line. */
+  extras?: LineExtra[] | null;
   emptyLabel?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -217,7 +221,7 @@ export function LyricsView({ state, currentTime, durationSec = 0, onSeek, varian
       <div ref={scroller} className="lyrics" data-variant={variant} data-sync="none"
         onWheel={markManual} onTouchMove={markManual} onKeyDown={markManual} onPointerDown={markManual}>
         <div className="lyrics-lines">
-          {lyrics.lines.map((line, index) => <p key={index} className="lyric-line" data-alternate={line.alternate || undefined}>{line.text}</p>)}
+          {lyrics.lines.map((line, index) => <p key={index} className="lyric-line" data-alternate={line.alternate || undefined}>{line.text}<Extra extra={extras?.[index]} /></p>)}
         </div>
         {credit}
       </div>
@@ -246,12 +250,23 @@ export function LyricsView({ state, currentTime, durationSec = 0, onSeek, varian
               onClick={() => onSeek?.(line.startMs / 1000)}>
               {line.words.length > 0 ? <Words words={line.words} /> : <span className="lyric-text">{line.text}</span>}
               {line.background.length > 0 && <span className="lyric-background"><Words words={line.background} /></span>}
+              <Extra extra={extras?.[item.at]} />
             </button>
           );
         })}
       </div>
       {credit}
     </div>
+  );
+}
+
+function Extra({ extra }: { extra?: LineExtra }) {
+  if (!extra || (!extra.romanized && !extra.translated)) return null;
+  return (
+    <span className="lyric-extra">
+      {extra.romanized && <span>{extra.romanized}</span>}
+      {extra.translated && <span>{extra.translated}</span>}
+    </span>
   );
 }
 

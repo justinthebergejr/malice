@@ -4,6 +4,8 @@
  * store). Unknown or malformed values fall back to defaults instead of breaking startup.
  */
 
+import { MAX_THEMES, parseTheme, type CustomTheme } from '../theme/custom';
+import { LYRIC_LANGUAGES } from '../platform/translate';
 import { NO_CURVE, parseCurve, parseHeadphone, type Crossfeed, type Curve, type HeadphoneCurve } from '../audio/parametric';
 import { PRELOAD_COUNTS, PRELOAD_LIMITS_MB } from '../player/preload';
 import { parseShortcuts, type ShortcutKeys } from '../platform/shortcuts';
@@ -42,6 +44,9 @@ export interface Settings {
   colorScheme: ColorScheme;
   /** `#rrggbb`, used when `colorScheme` is `custom`. */
   customAccent: string;
+  /** `#rrggbb` the app's surfaces are made from; null keeps the default ones. */
+  background: string | null;
+  themes: CustomTheme[];
   motion: MotionSetting;
   playbackRate: number;
   cacheMb: number;
@@ -49,6 +54,10 @@ export interface Settings {
   lyricsSize: LyricsSize;
   /** Fill each word as it is sung, when the lyrics have word timing. */
   wordHighlight: boolean;
+  /** Language code for a translation under each line, or `off`. */
+  lyricsTranslate: string;
+  /** Latin letters under lines written in another script. */
+  lyricsRomanize: boolean;
   /** Even out loudness between songs (a gentle compressor in the audio graph). */
   normalize: boolean;
   uiScale: number;
@@ -93,12 +102,16 @@ export const DEFAULT_SETTINGS: Settings = {
   displayName: '',
   colorScheme: 'default',
   customAccent: '#b46cff',
+  background: null,
+  themes: [],
   motion: 'system',
   playbackRate: 1,
   cacheMb: 2048,
   lyricsProviders: LYRICS_PROVIDERS.map((name) => ({ name, on: true })),
   lyricsSize: 'medium',
   wordHighlight: true,
+  lyricsTranslate: 'off',
+  lyricsRomanize: false,
   normalize: false,
   uiScale: 1,
   theme: 'dark',
@@ -136,12 +149,16 @@ export function parseSettings(raw: unknown): Settings {
     colorScheme: pick(value.colorScheme, ['default', 'custom', 'artwork'] as const, DEFAULT_SETTINGS.colorScheme),
     customAccent: typeof value.customAccent === 'string' && HEX.test(value.customAccent.toLowerCase())
       ? value.customAccent.toLowerCase() : DEFAULT_SETTINGS.customAccent,
+    background: typeof value.background === 'string' && HEX.test(value.background.toLowerCase()) ? value.background.toLowerCase() : null,
+    themes: Array.isArray(value.themes) ? value.themes.map(parseTheme).filter((theme): theme is CustomTheme => theme !== null).slice(0, MAX_THEMES) : [],
     motion: pick(value.motion, ['system', 'reduce'] as const, DEFAULT_SETTINGS.motion),
     playbackRate: pick(value.playbackRate, SPEEDS, DEFAULT_SETTINGS.playbackRate),
     cacheMb: pick(value.cacheMb, CACHE_SIZES_MB, DEFAULT_SETTINGS.cacheMb),
     lyricsProviders: parseProviders(value.lyricsProviders),
     lyricsSize: pick(value.lyricsSize, ['small', 'medium', 'large'] as const, DEFAULT_SETTINGS.lyricsSize),
     wordHighlight: value.wordHighlight !== false,
+    lyricsTranslate: LYRIC_LANGUAGES.some(([code]) => code === value.lyricsTranslate) ? value.lyricsTranslate as string : 'off',
+    lyricsRomanize: value.lyricsRomanize === true,
     normalize: value.normalize === true,
     uiScale: pick(value.uiScale, UI_SCALES, DEFAULT_SETTINGS.uiScale),
     theme: pick(value.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),

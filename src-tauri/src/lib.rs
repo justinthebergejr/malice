@@ -10,6 +10,7 @@ mod bootstrap;
 mod artwork;
 mod audio_output;
 mod mini;
+mod translate;
 mod library_fs;
 mod media_cache;
 mod media_server;
@@ -236,6 +237,27 @@ async fn music_video_for(state: State<'_, account::AccountState>, video_id: Stri
 }
 
 /// Synced lyrics for the song playing now, from the first chosen provider that has them.
+#[tauri::command]
+async fn lyrics_translate(lines: Vec<String>, target: String) -> Result<translate::Translation, String> {
+    tauri::async_runtime::spawn_blocking(move || translate::translate(&lines, &target))
+        .await.map_err(|_| "Translation task failed".to_string())?
+}
+
+/// Save a PNG the app drew to wherever the listener picks; false when they cancel.
+#[tauri::command]
+async fn save_image(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() > 20 * 1024 * 1024 || name.len() > 400 || name.contains(['/', '\\']) {
+        return Err("Not an image".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = app.dialog().file().set_file_name(name).add_filter("PNG", &["png"]).blocking_save_file() else { return Ok(false) };
+        let path = path.into_path().map_err(|_| "Could not save there")?;
+        std::fs::write(path, bytes).map(|_| true).map_err(|e| format!("Could not save there ({e})"))
+    })
+    .await.map_err(|_| "Save task failed".to_string())?
+}
+
 #[tauri::command]
 async fn lyrics_for(title: String, artist: String, album: Option<String>, duration_sec: u64, video_id: Option<String>,
     providers: Option<Vec<String>>) -> Result<Option<lyrics::Lyrics>, String> {
@@ -846,6 +868,8 @@ pub fn run() {
             playlist_delete,
             playlist_save,
             lyrics_for,
+            lyrics_translate,
+            save_image,
             lyrics_token_set,
             lyrics_token_status,
             lyrics_spicy_set,

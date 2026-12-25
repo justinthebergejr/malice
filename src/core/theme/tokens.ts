@@ -10,6 +10,8 @@ export interface ArtworkPalette {
   lightArtwork?: boolean;
   /** Suppress isolated colored details in the full-window blur of neutral covers. */
   neutralArtwork?: boolean;
+  /** The listener's own surface colors, as CSS variables. */
+  surfaces?: Record<string, string>;
   /** Shared thumbnail for the blurred artwork layer. */
   glow?: string;
 }

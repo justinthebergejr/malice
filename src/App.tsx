@@ -25,6 +25,7 @@ import { useLocalIndex } from './features/library/useLocalSearch';
 import { StatsPage } from './views/pages/StatsPage';
 import { LocalCollectionPage } from './views/pages/LocalPages';
 import { ImportDialog } from './views/ImportDialog';
+import { surfaceColors } from './core/theme/custom';
 import { useDeviceSound } from './features/audio/useOutputs';
 import { MiniLink } from './features/mini/MiniLink';
 import { markStarted } from './features/performance/usePerformance';
@@ -171,8 +172,11 @@ export default function App() {
   }, []);
   const sampledPalette = useAppPalette(settings.colorScheme, settings.customAccent, song?.artUrl ?? null);
   const lightTheme = settings.theme === 'light' || (settings.theme === 'system' && systemLight);
-  const palette = useMemo(() => lightTheme ? forLightTheme(sampledPalette) : forDarkTheme(sampledPalette),
-    [lightTheme, sampledPalette]);
+  const palette = useMemo(() => {
+    const themed = lightTheme ? forLightTheme(sampledPalette) : forDarkTheme(sampledPalette);
+    // Cover Art Inspired colors the surfaces itself.
+    return settings.background && settings.colorScheme !== 'artwork' ? { ...themed, surfaces: surfaceColors(settings.background, lightTheme) } : themed;
+  }, [lightTheme, sampledPalette, settings.background, settings.colorScheme]);
   const rating = useRating(song?.source === 'youtube' ? song.id : null, connected);
   // The Info tab shows the lead artist; read it while the song plays so opening it is instant.
   const leadArtist = song?.artists?.[0]?.id ?? null;

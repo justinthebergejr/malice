@@ -27,6 +27,7 @@
 #[path = "../../src-tauri/src/playback.rs"] mod playback;
 #[path = "../../src-tauri/src/sidecar.rs"] mod sidecar;
 #[path = "../../src-tauri/src/stream.rs"] mod stream;
+#[path = "../../src-tauri/src/translate.rs"] mod translate;
 mod google;
 
 use std::io::Read;
@@ -387,6 +388,11 @@ fn run(app: &App, command: &str, value: Value, auth: Option<music::Auth<'_>>, li
             #[derive(Deserialize)] #[serde(rename_all = "camelCase")] struct A { artist_id: String, name: String }
             let a: A = args(value)?;
             logos::logo(&app.data_dir.join("cache"), &a.artist_id, &a.name).map(|bytes| Reply::Bytes(bytes.unwrap_or_default()))
+        }
+        "lyrics_translate" => {
+            #[derive(Deserialize)] struct A { lines: Vec<String>, target: String }
+            let a: A = args(value)?;
+            json_of(translate::translate(&a.lines, &a.target)?)
         }
         "lyrics_for" => {
             #[derive(Deserialize)] #[serde(rename_all = "camelCase")]

@@ -19,6 +19,10 @@ import { useMusic } from './MusicContext';
 import { LyricsView } from './Lyrics';
 import { SongAbout } from './SongAbout';
 import { useLyrics, type LyricsState } from '../features/lyrics/useLyrics';
+import { useTranslation } from '../features/lyrics/useTranslation';
+import { activeLine } from '../core/lyrics/types';
+import type { LineExtra } from '../core/platform/translate';
+import { LyricCard } from './LyricCard';
 import { trackItem, type MusicItem } from '../core/music/types';
 import { MusicVideo } from './MusicVideo';
 import { TypeStylePanel, useTypeStyle } from './TypeStylePanel';
@@ -143,6 +147,8 @@ export function NowPlaying({
   const music = useMusic();
   const current = song ?? track;
   const lyrics = useLyrics(current);
+  const extras = useTranslation(lyrics.lyrics);
+  const [card, setCard] = useState<number | null>(null);
   // This song's lyric timing fix: lyrics follow the audio shifted by it, and seeking from a
   // line lands where that line is actually sung.
   const [offsetMs] = useLyricsOffset(current?.id ?? null);
@@ -355,10 +361,17 @@ export function NowPlaying({
       aria-label={liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'} title={liked ? 'Remove from Liked Songs' : 'Like'}
       onClick={() => onLike?.(!liked)}><Icon name={liked ? 'heart-filled' : 'heart'} /></button>
   ) : null;
+  const openCard = () => {
+    const lines = lyrics.lyrics?.lines ?? [];
+    const sung = lyrics.lyrics?.sync !== 'none' && lyricTime ? activeLine(lines, lyricTime() * 1000) : 0;
+    // The card lists only lines with words.
+    setCard(lines.slice(0, Math.max(0, sung)).filter((line) => line.text.trim()).length);
+  };
   const songItem = current ? trackItem(current) : null;
   const options = (className?: string, onTypeStyle?: () => void, inTheater = false) => (
     <PlayerOptions rate={playbackRate} onRate={onPlaybackRate} trackId={current?.id ?? null}
       lyricsTiming={synced && !lyricsBlocked} className={className} onAddToPlaylist={onAddToPlaylist} onTypeStyle={onTypeStyle}
+      onLyricCard={current && lyrics.lyrics?.lines.some((line) => line.text.trim()) && !inTheater ? openCard : undefined}
       song={songItem} onSongInfo={onSheet && !inTheater ? () => { if (sheet !== 'about') openTab('about'); } : undefined} />
   );
   // Like and the "…" menu sit together beside the title, as in Apple Music.
@@ -578,7 +591,7 @@ export function NowPlaying({
               )}
               {shownSheet.value === 'lyrics' && (
                 <div className="np-lyrics">
-                  <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={lyricSeek} variant="panel" />
+                  <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={lyricSeek} variant="panel" extras={extras} />
                 </div>
               )}
               {shownSheet.value === 'about' && (
@@ -591,9 +604,11 @@ export function NowPlaying({
           )}
         </section>
       )}
+      {card !== null && current && lyrics.lyrics && <LyricCard key={current.id} song={current} lyrics={lyrics.lyrics} startAt={card}
+        onClose={() => setCard(null)} onDone={(notice) => { setCard(null); music.notify(notice); }} />}
       {theater.value && currentTime && createPortal(
         <VideoTheater mode={theater.value} leaving={theater.leaving} url={videoUrl} loading={videoPending}
-          lyrics={lyrics} lyricTime={lyricTime ?? currentTime} onLyricSeek={lyricSeek}
+          lyrics={lyrics} extras={extras} lyricTime={lyricTime ?? currentTime} onLyricSeek={lyricSeek}
           like={likeButton} options={(onTypeStyle) => options('ghost-icon', onTypeStyle, true)} rate={playbackRate}
           albumLink={albumLink} onOpenAlbum={(item) => music.open(item)}
           songKey={track?.id ?? null}
@@ -622,7 +637,7 @@ export function NowPlaying({
 const IMMERSIVE_KEY = 'malice.immersive.style';
 
 function VideoTheater({
-  mode, leaving, url, loading, lyrics, lyricTime, onLyricSeek, like, options, rate, albumLink, onOpenAlbum, songKey, albumKey, videoMode, onVideoMode, videoUnavailable, artUrl, takeOrigin, landing, onHandBack,
+  mode, leaving, url, loading, lyrics, extras, lyricTime, onLyricSeek, like, options, rate, albumLink, onOpenAlbum, songKey, albumKey, videoMode, onVideoMode, videoUnavailable, artUrl, takeOrigin, landing, onHandBack,
   currentTime, onReady, onFailed, playing, title, artist, artists, transport, onTogglePlay,
   positionSec, durationSec, seekable, onSeek, volume, onVolume, onSwitchMode, onClose,
 }: {
@@ -639,6 +654,7 @@ function VideoTheater({
   landing: () => VideoOrigin | null;
   /** Shown beside the cover when there is no video picture. */
   lyrics: LyricsState;
+  extras: LineExtra[] | null;
   /** The audio clock shifted by the song's lyric timing fix, and seeking that undoes it. */
   lyricTime: () => number;
   onLyricSeek: (seconds: number) => void;
@@ -887,7 +903,7 @@ function VideoTheater({
         )}
         {!pictureReady && !typeStyle && songLayout === 'split' && (
           <div className="vt-lyrics">
-            <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={onLyricSeek} variant="theater" />
+            <LyricsView state={lyrics} currentTime={lyricTime} durationSec={durationSec} onSeek={onLyricSeek} variant="theater" extras={extras} />
           </div>
         )}
         {url && <MusicVideo url={url} currentTime={currentTime} playing={playing} rate={rate} onReady={ready} onFailed={onFailed} />}

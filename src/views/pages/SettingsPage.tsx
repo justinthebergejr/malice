@@ -1,3 +1,6 @@
+import { MAX_THEMES, themeCode, themeFromCode, type CustomTheme } from '../../core/theme/custom';
+import { copyText } from '../../core/platform/links';
+import { LYRIC_LANGUAGES } from '../../core/platform/translate';
 import { canChooseOutput, outputsAreSystemWide, revealOutputs } from '../../core/platform/outputs';
 import { useOutputs } from '../../features/audio/useOutputs';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -239,7 +242,61 @@ function LyricsSection({ settings, onChange, nativeAvailable }: SettingsPageProp
             options={[{ value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'large', label: 'Large' }]} />
         </Row>
       </Group>
+      <Group label="Translation">
+        <Row title="Translate lines" hint="Sends the lyrics to Google Translate.">
+          <SelectMenu label="Translate lines" value={settings.lyricsTranslate} onChange={(lyricsTranslate) => onChange({ lyricsTranslate })}
+            options={[{ value: 'off', label: 'Off' }, ...LYRIC_LANGUAGES.map(([value, label]) => ({ value: value as string, label: label as string }))]} />
+        </Row>
+        <Row title="Romanize" hint="Latin letters under other scripts. Also uses Google Translate.">
+          <Switch label="Romanize" checked={settings.lyricsRomanize} onChange={(lyricsRomanize) => onChange({ lyricsRomanize })} />
+        </Row>
+      </Group>
     </>
+  );
+}
+
+/** A background color, and themes to keep and share. */
+function ThemeGroup({ settings, onChange, accent }: { settings: Settings; onChange: (patch: Partial<Settings>) => void; accent: string }) {
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const light = document.documentElement.dataset.theme === 'light';
+  const plain = light ? '#f7f6f9' : '#1b1b1f';
+  const current = { name: name.trim(), accent, background: settings.background ?? plain, mode: light ? 'light' as const : 'dark' as const };
+  const apply = (theme: CustomTheme) => onChange({ colorScheme: 'custom', customAccent: theme.accent, background: theme.background, theme: theme.mode });
+  const save = (theme: CustomTheme) => onChange({ themes: [...settings.themes.filter((entry) => entry.name !== theme.name), theme].slice(-MAX_THEMES) });
+  return (
+    <Group label="Your themes">
+      <Row title="Background" hint={settings.colorScheme === 'artwork' ? 'Used when Accent is set to Color.' : undefined}>
+        {settings.background && <button type="button" className="button-tonal" onClick={() => onChange({ background: null })}>Default</button>}
+        <label className="swatch-custom" title="Background color" data-on={settings.background !== null || undefined}>
+          <input type="color" aria-label="Background color" value={settings.background ?? plain} disabled={settings.colorScheme === 'artwork'}
+            onChange={(event) => onChange({ background: event.target.value.toLowerCase() })} />
+          <Icon name="plus" />
+        </label>
+      </Row>
+      <Row title="Save these colors" htmlFor="theme-name">
+        <input id="theme-name" className="settings-input" value={name} maxLength={40} placeholder="Theme name" onChange={(event) => setName(event.target.value)} />
+        <button type="button" className="button-tonal" disabled={!current.name} onClick={() => { save(current); setName(''); }}>Save</button>
+      </Row>
+      {settings.themes.map((theme) => (
+        <Row key={theme.name} title={theme.name}>
+          <span className="theme-dots" aria-hidden="true"><i style={{ background: theme.background }} /><i style={{ background: theme.accent }} /></span>
+          <button type="button" className="button-tonal" onClick={() => apply(theme)}>Use</button>
+          <button type="button" className="button-tonal" onClick={() => void copyText(themeCode(theme)).then(() => setMessage(`Code for ${theme.name} copied`), () => setMessage('Copy failed'))}>Share</button>
+          <button type="button" className="ghost-icon" aria-label={`Delete ${theme.name}`}
+            onClick={() => onChange({ themes: settings.themes.filter((entry) => entry.name !== theme.name) })}><Icon name="trash" /></button>
+        </Row>
+      ))}
+      <Row title="Add from a code" hint={message ?? undefined} htmlFor="theme-code">
+        <input id="theme-code" className="settings-input" value={code} placeholder="malice-theme:…" onChange={(event) => setCode(event.target.value)} />
+        <button type="button" className="button-tonal" disabled={!code.trim()} onClick={() => {
+          const theme = themeFromCode(code);
+          if (!theme) { setMessage('Not a theme code'); return; }
+          save(theme); apply(theme); setCode(''); setMessage(`${theme.name} added`);
+        }}>Add</button>
+      </Row>
+    </Group>
   );
 }
 
@@ -279,6 +336,7 @@ function AppearanceSection({ settings, onChange, onRunSetup }: SettingsPageProps
             options={[{ value: 'system', label: 'System' }, { value: 'reduce', label: 'Reduced' }]} />
         </Row>
       </Group>
+      <ThemeGroup settings={settings} onChange={onChange} accent={accent} />
       <Group label="Layout">
         <Row title="UI scale">
           <Segmented label="UI scale" value={String(settings.uiScale)} onChange={(value) => onChange({ uiScale: Number(value) })}

@@ -9,6 +9,7 @@ export { Icon } from './Icon';
 /** The palette as the CSS variables every view uses. */
 export function paletteStyle(palette: ArtworkPalette): CSSProperties {
   return {
+    ...palette.surfaces,
     '--accent': palette.accent, '--on-accent': palette.onAccent, '--accent-soft': palette.accentSoft,
     '--scrubber-accent': palette.scrubber ?? palette.accent,
   } as CSSProperties;

@@ -19,7 +19,7 @@ type Sub = 'speed' | 'timing' | 'sleep';
  * Speed and lyrics timing open to the side. Opens above its button; Escape, the button or a
  * click elsewhere closes it.
  */
-export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist, onTypeStyle, song, onSongInfo }: {
+export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, onAddToPlaylist, onTypeStyle, song, onSongInfo, onLyricCard }: {
   rate: number;
   onRate?: (rate: number) => void;
   trackId: string | null;
@@ -32,6 +32,8 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
   onTypeStyle?: () => void;
   /** The song playing, when it's from YouTube Music: its menu comes with it. */
   song?: MusicItem | null;
+  /** Present when the song has lyrics: makes an image of some lines. */
+  onLyricCard?: () => void;
   /** Opens the song's details. */
   onSongInfo?: () => void;
 }) {
@@ -94,6 +96,7 @@ export function PlayerOptions({ rate, onRate, trackId, lyricsTiming, className, 
   const queue = entries?.play.filter((entry) => entry.label !== 'Play') ?? [];
   const navigate = [
     ...(entries?.navigate ?? []),
+    ...(onLyricCard ? [{ label: 'Lyric card', icon: 'image' as const, onSelect: onLyricCard }] : []),
     ...(onSongInfo ? [{ label: 'Song info', icon: 'info' as const, onSelect: onSongInfo }] : []),
   ];
 
