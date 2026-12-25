@@ -27,6 +27,7 @@ import { LocalCollectionPage } from './views/pages/LocalPages';
 import { ImportDialog } from './views/ImportDialog';
 import { useCrashReports } from './features/crash/useCrashReports';
 import { CrashDialog } from './views/CrashDialog';
+import { useRemote } from './features/remote/useRemote';
 import { surfaceColors } from './core/theme/custom';
 import { useDeviceSound } from './features/audio/useOutputs';
 import { MiniLink } from './features/mini/MiniLink';
@@ -561,6 +562,19 @@ export default function App() {
     else if (action === 'previous') void player.previous();
     else changeVolume(action === 'volume-up' ? 0.05 : -0.05);
   });
+
+  useRemote(desktop, settings.controlApi, {
+    playing: snapshot.state === 'playing', title: song?.title ?? null, artist: song?.artist ?? null, album: song?.album ?? null,
+    positionSec: snapshot.positionSec, durationSec: snapshot.durationSec, volume,
+  }, ({ action, value }) => {
+    if (action === 'play-pause') togglePlay();
+    else if (action === 'play') void player.play();
+    else if (action === 'pause') player.pause();
+    else if (action === 'next') void player.next();
+    else if (action === 'previous') void player.previous();
+    else if (action === 'seek' && value !== null) player.seek(value);
+    else if (action === 'volume' && value !== null) changeVolume(value - volume);
+  }, setNotice);
 
   const seekTest = useCallback(async () => {
     if (!snapshot.track || snapshot.durationSec <= 0) {

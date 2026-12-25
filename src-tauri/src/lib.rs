@@ -9,7 +9,10 @@ mod fast_resolver;
 mod bootstrap;
 mod artwork;
 mod audio_output;
+mod control;
 mod crash;
+mod plugins;
+mod remote;
 mod mini;
 mod sandbox;
 mod translate;
@@ -783,6 +786,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(shortcuts::plugin())
         .manage(shortcuts::Shortcuts::default())
+        .manage(remote::Remote::default())
+        .manage(control::Control::default())
+        .manage(plugins::Plugins::default())
         .manage(account::AccountState::default())
         .manage(fast_resolver::FastResolver::default())
         .manage(integrations::Discord::default())
@@ -863,6 +869,13 @@ pub fn run() {
             mini::mini_toggle,
             mini::memory_used,
             crash::crash_take,
+            remote::remote_state,
+            control::control_set,
+            plugins::plugins_list,
+            plugins::plugins_start,
+            plugins::plugin_install,
+            plugins::plugin_enable,
+            plugins::plugin_remove,
             shortcuts::shortcuts_set,
             music_rate,
             music_rating,

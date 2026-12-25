@@ -5,6 +5,7 @@ import {
   lastfmBegin, lastfmFinish, lastfmSetKeys, lastfmSignOut, lastfmStatus, type LastfmStatus,
 } from '../../features/integrations/integrations';
 import { useJellyfin } from '../../features/jellyfin/useJellyfin';
+import { ExtendSettings } from './ExtendSettings';
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
@@ -149,6 +150,7 @@ export function IntegrationsSection({ settings, onChange, nativeAvailable }: {
           {message && <p className="settings-note settings-error" role="alert">{message}</p>}
         </div>
       </section>
+      {nativeAvailable && <ExtendSettings controlOn={settings.controlApi} onControl={(controlApi) => onChange({ controlApi })} />}
     </>
   );
 }

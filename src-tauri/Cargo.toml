@@ -43,6 +43,8 @@ md5 = "0.7"
 png = "0.18"
 # The performance overlay's memory figure.
 memory-stats = "1"
+# Plugins run in this interpreter, with memory, stack and time limits.
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
