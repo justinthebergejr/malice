@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: write
+  # Build provenance: proves an installer came from this workflow and commit.
+  id-token: write
+  attestations: write
 
 jobs:
   create-release:
@@ -108,6 +111,13 @@ jobs:
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
           args: --target ${{ matrix.target }}
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
 
   publish:
     needs: [create-release, build]
