@@ -5,7 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import './App.css';
 import { getAudioEngine } from './core/audio/AudioEngine';
 import { CanvasVisualizer } from './core/visualizer/CanvasVisualizer';
-import { importLocalTrack, keepPathsForTrack, prefetchTrackSource, resolveYouTubeTrack } from './core/platform/media';
+import { hasTrackSource, importLocalTrack, keepPathsForTrack, prefetchTrackSource, resolveYouTubeTrack } from './core/platform/media';
 import { isJellyfinItemId } from './core/platform/jellyfin';
 import { cacheEvict } from './core/platform/cache';
 import { browseMusic, watchPlaylist } from './core/platform/music';
@@ -16,6 +16,8 @@ import { musicTrack, trackItem, type MusicItem } from './core/music/types';
 import type { Track } from './core/library/types';
 import { addToPlaylist, createPlaylist } from './core/platform/accountActions';
 import { usePlayer } from './features/player/usePlayer';
+import { useGlobalShortcuts } from './features/player/useGlobalShortcuts';
+import { spend, upcoming } from './core/player/preload';
 import { useRecovery } from './features/player/useRecovery';
 import { useSession } from './features/player/useSession';
 import { prefetchMusicVideo, useMusicVideo, warmVideoFor } from './features/player/useMusicVideo';
@@ -65,6 +67,8 @@ import { useCompactLayout } from './features/navigation/useCompactLayout';
 import { useTightLayout } from './features/navigation/useTightLayout';
 import musicNotices from '../docs/third-party-notices.md?raw';
 
+/** How often failed songs may trigger a yt-dlp update check. */
+const REPAIR_EVERY_MS = 6 * 60 * 60 * 1000;
 const YOUTUBE_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\//iu;
 
 function stored(key: string, fallback: boolean): boolean {
@@ -304,6 +308,13 @@ export default function App() {
 
   const { status: toolchain, recheck } = useToolchainStatus(applyToolchain, note);
   const canPlay = native && toolchain?.phase === 'ready';
+  const repairedAt = useRef(0);
+  const repairSource = useCallback(() => {
+    if (Date.now() - repairedAt.current < REPAIR_EVERY_MS) return;
+    repairedAt.current = Date.now();
+    note('several songs failed: checking for a newer yt-dlp');
+    recheck();
+  }, [note, recheck]);
 
   const onAnalyserResult = useCallback(
     (peak: number) => {
@@ -327,18 +338,23 @@ export default function App() {
   useEffect(() => {
     if (!failedId || recovering || !hasNext || skips.current >= 5) return;
     skips.current += 1;
+    // Two in a row usually means YouTube changed something: get the newest yt-dlp.
+    if (skips.current === 2 && snapshot.track?.source === 'youtube') repairSource();
     setNotice('Song unavailable, skipping');
     const timer = window.setTimeout(() => void player.next(), 1500);
     return () => window.clearTimeout(timer);
-  }, [failedId, hasNext, player, recovering]);
+  }, [failedId, hasNext, player, recovering, repairSource, snapshot.track?.source]);
   useEffect(() => { if (recovering) setNotice('Reconnecting…'); }, [recovering]);
 
   // Once a song is playing, start fetching the next one so skipping (or the song ending)
-  // does not wait on a lookup. Shuffle picks at random, so there is nothing to prefetch.
-  const nextTrack = !snapshot.shuffle && snapshot.repeat !== 'one' ? snapshot.queue[snapshot.index + 1] ?? null : null;
+  // does not wait on a lookup. Shuffle fixes its order up front, so this works there too.
+  const ahead = upcoming(snapshot.queue, snapshot.index, snapshot.repeat, settings.preloadCount);
+  const nextTrack = ahead[0] ?? null;
   useEffect(() => {
     if (!native || snapshot.state !== 'playing' || !nextTrack) return;
     const timer = window.setTimeout(() => {
+      if (!videoMode && hasTrackSource(nextTrack)) return;
+      if (!spend(nextTrack, settings.preloadLimitMb)) return;
       if (!videoMode) { prefetchTrackSource(nextTrack); return; }
       // Video mode plays a song from its music video (picture and that recording's sound),
       // so warm those: the video stream and its audio. A song without one gets its own audio.
@@ -346,7 +362,22 @@ export default function App() {
         ? { ...nextTrack, id: `yt:${videoId}`, durationSec: 0 } : nextTrack));
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [native, nextTrack, snapshot.state, videoMode]);
+  }, [native, nextTrack, settings.preloadLimitMb, snapshot.state, videoMode]);
+  // The songs after that, one at a time, so they never compete with the current download.
+  const laterKey = videoMode ? '' : ahead.slice(1).map((track) => track.id).join(',');
+  const later = useRef(ahead);
+  later.current = ahead.slice(1);
+  useEffect(() => {
+    if (!native || snapshot.state !== 'playing' || !laterKey) return;
+    let at = 0;
+    const timer = window.setInterval(() => {
+      const track = later.current[at];
+      at += 1;
+      if (!track) { window.clearInterval(timer); return; }
+      if (!hasTrackSource(track) && spend(track, settings.preloadLimitMb)) prefetchTrackSource(track);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [laterKey, native, settings.preloadLimitMb, snapshot.state]);
 
   // Autoplay: on the last song of the queue (repeat off), add YouTube Music's radio for
   // it, once per song, so playback carries on with similar songs.
@@ -481,6 +512,20 @@ export default function App() {
     previous: () => void player.previous(), next: () => void player.next(),
     seek: (seconds) => player.seek(seconds),
   }, settings.playbackRate);
+
+  const changeVolume = useCallback((by: number) => {
+    setVolume((current) => {
+      const next = Math.min(1, Math.max(0, Math.round((current + by) * 100) / 100));
+      player.setVolume(next);
+      return next;
+    });
+  }, [player]);
+  useGlobalShortcuts(desktop, settings.shortcuts, (action) => {
+    if (action === 'play-pause') togglePlay();
+    else if (action === 'next') void player.next();
+    else if (action === 'previous') void player.previous();
+    else changeVolume(action === 'volume-up' ? 0.05 : -0.05);
+  });
 
   const seekTest = useCallback(async () => {
     if (!snapshot.track || snapshot.durationSec <= 0) {

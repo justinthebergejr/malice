@@ -117,6 +117,10 @@ export async function resolveTrackSource(track: Track): Promise<string> {
  * Start fetching a song that is likely next, so pressing Next (or the end of the current
  * song) plays at once. Errors are ignored here; playing it later simply asks again.
  */
+export function hasTrackSource(track: Track): boolean {
+  return resolvedSources.has(track.id) || pending.has(track.id);
+}
+
 export function prefetchTrackSource(track: Track | null | undefined): void {
   if (!track || (track.source !== 'youtube' && track.source !== 'jellyfin') || resolvedSources.has(track.id) || pending.has(track.id)) return;
   // Not registered in `pending`: playing the song later must be free to use the full

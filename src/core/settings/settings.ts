@@ -4,6 +4,9 @@
  * store). Unknown or malformed values fall back to defaults instead of breaking startup.
  */
 
+import { PRELOAD_COUNTS, PRELOAD_LIMITS_MB } from '../player/preload';
+import { parseShortcuts, type ShortcutKeys } from '../platform/shortcuts';
+
 export type ColorScheme = 'default' | 'custom' | 'artwork';
 export type MotionSetting = 'system' | 'reduce';
 export type ThemeMode = 'dark' | 'light' | 'system';
@@ -58,6 +61,11 @@ export interface Settings {
   autoplay: boolean;
   /** Open with the last queue and position, paused. */
   resume: boolean;
+  /** Songs fetched ahead of the current one, and the daily limit in MB (0: none). */
+  preloadCount: number;
+  preloadLimitMb: number;
+  /** Key combinations that work from any app. */
+  shortcuts: ShortcutKeys;
   /** Ten band gains in dB (EQ_BANDS order) and the preset they came from, if any. */
   eqGains: number[];
   eqPreset: string | null;
@@ -86,6 +94,9 @@ export const DEFAULT_SETTINGS: Settings = {
   gapless: true,
   autoplay: true,
   resume: true,
+  preloadCount: 2,
+  preloadLimitMb: 500,
+  shortcuts: {},
   eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   eqPreset: 'Flat',
   eqOn: true,
@@ -119,6 +130,9 @@ export function parseSettings(raw: unknown): Settings {
     gapless: value.gapless !== false,
     autoplay: value.autoplay !== false,
     resume: value.resume !== false,
+    preloadCount: pick(value.preloadCount, PRELOAD_COUNTS, DEFAULT_SETTINGS.preloadCount as (typeof PRELOAD_COUNTS)[number]),
+    preloadLimitMb: pick(value.preloadLimitMb, PRELOAD_LIMITS_MB, DEFAULT_SETTINGS.preloadLimitMb as (typeof PRELOAD_LIMITS_MB)[number]),
+    shortcuts: parseShortcuts(value.shortcuts),
     eqGains: Array.isArray(value.eqGains) && value.eqGains.length === 10
       && value.eqGains.every((g) => typeof g === 'number' && Number.isFinite(g))
       ? (value.eqGains as number[]).map((g) => Math.max(-EQ_LIMIT_DB, Math.min(EQ_LIMIT_DB, Math.round(g * 2) / 2)))

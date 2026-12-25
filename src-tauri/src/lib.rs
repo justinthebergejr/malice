@@ -3,6 +3,7 @@
 
 mod account;
 mod session_store;
+mod shortcuts;
 mod stream;
 mod fast_resolver;
 mod bootstrap;
@@ -738,6 +739,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(shortcuts::plugin())
+        .manage(shortcuts::Shortcuts::default())
         .manage(account::AccountState::default())
         .manage(fast_resolver::FastResolver::default())
         .manage(integrations::Discord::default())
@@ -810,6 +813,7 @@ pub fn run() {
             lastfm_sign_out,
             lastfm_track,
             open_sound_settings,
+            shortcuts::shortcuts_set,
             music_rate,
             music_rating,
             music_follow,

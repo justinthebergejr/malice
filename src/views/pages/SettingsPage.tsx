@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AccountPhase, AccountProfile } from '../../core/platform/account';
 import {
   musixmatchTokenSaved, saveMusixmatchToken, saveSpicyLyricsKey, spicyLyricsStatus, type SpicyStatus,
@@ -9,6 +9,8 @@ import {
 } from '../../core/settings/settings';
 import { EqualizerDialog } from '../EqualizerDialog';
 import { NameInput } from '../NameInput';
+import { PRELOAD_COUNTS, PRELOAD_LIMITS_MB } from '../../core/player/preload';
+import { ShortcutRows } from './ShortcutSettings';
 import { IntegrationsSection } from './IntegrationsSettings';
 import { openSoundSettings } from '../../features/integrations/integrations';
 import { customPalette } from '../../core/theme/tokens';
@@ -120,6 +122,7 @@ export function SettingsPage(props: SettingsPageProps) {
 }
 
 function PlaybackSection({ settings, onChange }: SettingsPageProps) {
+  const setShortcutKeys = useCallback((shortcuts: Settings['shortcuts']) => onChange({ shortcuts }), [onChange]);
   return (
     <>
       <Group label="Transitions">
@@ -145,6 +148,21 @@ function PlaybackSection({ settings, onChange }: SettingsPageProps) {
             onChange={(value) => onChange({ playbackRate: Number(value) })} />
         </Row>
       </Group>
+      <Group label="Preloading">
+        <Row title="Songs ahead" hint="Fetched early so they start at once.">
+          <SelectMenu label="Songs ahead" value={String(settings.preloadCount)}
+            options={PRELOAD_COUNTS.map((count) => ({ value: String(count), label: count === 0 ? 'Off' : String(count) }))}
+            onChange={(value) => onChange({ preloadCount: Number(value) })} />
+        </Row>
+        <Row title="Daily limit" hint="Estimated from song length.">
+          <SelectMenu label="Daily preload limit" value={String(settings.preloadLimitMb)}
+            options={PRELOAD_LIMITS_MB.map((mb) => ({ value: String(mb), label: mb === 0 ? 'No limit' : sizeLabel(mb) }))}
+            onChange={(value) => onChange({ preloadLimitMb: Number(value) })} />
+        </Row>
+      </Group>
+      {isTauri() && <Group label="Global shortcuts">
+        <ShortcutRows keys={settings.shortcuts} onChange={setShortcutKeys} />
+      </Group>}
     </>
   );
 }
