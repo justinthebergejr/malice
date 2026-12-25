@@ -16,7 +16,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
@@ -142,7 +142,7 @@ fn system_candidates() -> Vec<PathBuf> {
 }
 
 pub fn probe_version(bin: &Path) -> Option<String> {
-    let mut command = Command::new(bin);
+    let mut command = crate::sandbox::command(bin, None);
     command.arg("--version").stdin(Stdio::null());
     #[cfg(windows)]
     {

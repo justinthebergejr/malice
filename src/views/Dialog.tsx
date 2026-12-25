@@ -14,7 +14,7 @@ export function Dialog({ title, onClose, children, actions, onSubmit, busy = fal
   busy?: boolean;
   wide?: boolean;
 }) {
-  const box = useRef<HTMLFormElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -51,12 +51,14 @@ export function Dialog({ title, onClose, children, actions, onSubmit, busy = fal
 
   return createPortal(
     <div className="dialog-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <form ref={box} className="dialog" data-wide={wide || undefined} role="dialog" aria-modal="true"
-        aria-labelledby="dialog-title" onSubmit={submit} aria-busy={busy || undefined}>
+      <div ref={box} className="dialog" data-wide={wide || undefined} role="dialog" aria-modal="true"
+        aria-labelledby="dialog-title" aria-busy={busy || undefined}>
+        <form onSubmit={submit}>
         <h2 id="dialog-title">{title}</h2>
         <div className="dialog-body">{children}</div>
         <div className="dialog-actions">{actions}</div>
-      </form>
+        </form>
+      </div>
     </div>,
     document.querySelector('.product-shell') ?? document.body,
   );

@@ -9,10 +9,11 @@
 //!   * `--no-config` keeps user/global yt-dlp config out of the
 //!     process (a poisoned config file is a real supply-chain vector); `--cache-dir`
 //!     points at our own app cache, used only for yt-dlp's parsed player script
+//!   * the process runs in `sandbox.rs`, which closes the home folder to it (macOS)
 //!   * the returned path must resolve inside our cache directory
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use url::Url;
 use crate::artwork::safe_artwork_url;
@@ -98,7 +99,7 @@ pub fn resolve_audio(bin: &Path, raw_url: &str, cache_dir: &Path) -> Result<Reso
         url.to_string(),
     ];
 
-    let mut command = Command::new(bin);
+    let mut command = crate::sandbox::command(bin, cache_dir.parent());
     command
         .args(&args)
         .stdin(Stdio::null())
@@ -235,7 +236,7 @@ fn stream_lookup_with(bin: &Path, video_id: &str, cache_dir: &Path, format: &str
         "--print".into(), "MALICE_STREAM=%(.{url,ext,filesize,http_headers,format_id,duration})j".into(),
     ]).chain(client.into_iter().flat_map(|c| ["--extractor-args".to_owned(), c.to_owned()]))
       .chain(["--".to_owned(), format!("https://www.youtube.com/watch?v={video_id}")]).collect();
-    let mut command = Command::new(bin);
+    let mut command = crate::sandbox::command(bin, cache_dir.parent());
     command.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -267,7 +268,7 @@ pub fn pipe_download(bin: &Path, video_id: &str, format_id: &str, cache_dir: &Pa
         Some(info) => { args.push("--load-info-json".into()); args.push(info.to_string_lossy().into_owned()); }
         None => { args.push("--".into()); args.push(format!("https://www.youtube.com/watch?v={video_id}")); }
     }
-    let mut command = Command::new(bin);
+    let mut command = crate::sandbox::command(bin, cache_dir.parent());
     command.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {

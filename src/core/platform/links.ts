@@ -20,6 +20,13 @@ export async function openExternal(url: string): Promise<void> {
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+/** Malice's own issue form on GitHub, and nothing else there. */
+export async function openIssue(url: string): Promise<void> {
+  if (!url.startsWith('https://github.com/justinthebergejr/malice/issues/new?')) return;
+  if (isTauri()) await openUrl(url);
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 export async function copyText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }

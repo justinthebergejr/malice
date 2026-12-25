@@ -9,7 +9,9 @@ mod fast_resolver;
 mod bootstrap;
 mod artwork;
 mod audio_output;
+mod crash;
 mod mini;
+mod sandbox;
 mod translate;
 mod library_fs;
 mod media_cache;
@@ -795,6 +797,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            if let Ok(dir) = app.path().app_data_dir() {
+                crash::install(dir);
+            }
             let media = MediaServer::start()?;
             eprintln!("[media] serving on 127.0.0.1:{}", media.port());
             let cache_dir = app.path().app_cache_dir()?.join("media");
@@ -857,6 +862,7 @@ pub fn run() {
             audio_output::output_select,
             mini::mini_toggle,
             mini::memory_used,
+            crash::crash_take,
             shortcuts::shortcuts_set,
             music_rate,
             music_rating,

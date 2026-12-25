@@ -43,6 +43,9 @@ user → webview (React, renders third-party text)
 | **Information disclosure** | Logs leak stream URLs (they are signed) | redact query strings before logging | `S12` |
 | **Denial of service** | 50 MB lyric file or pathological TTML | caps + linear-time parse | `S5` |
 | **Tampering** | Sidecar argument injection via URL or query | argv only, `--` terminator, host allowlist, whitespace rejection | `S1` |
+| **Elevation of privilege** | yt-dlp is compromised or exploited by a page it parses | macOS: `sandbox.rs` closes the home folder, other disks and the keychain, and limits writes to the cache and temp folder. **Windows and Linux: not limited yet** | `sandbox::tests` |
+| **Information disclosure** | Lyrics leave the device for translation | off by default; Settings says they go to Google Translate; fixed address, no redirects | `translate::tests` |
+| **Information disclosure** | A crash report carries personal data | off by default, stored locally, redacted, shown in full; only GitHub's own form sends it | `report.test.ts` |
 
 ## Residual risks (accepted, documented)
 

@@ -25,6 +25,7 @@
 #[path = "../../src-tauri/src/music.rs"] mod music;
 #[path = "../../src-tauri/src/music_actions.rs"] mod music_actions;
 #[path = "../../src-tauri/src/playback.rs"] mod playback;
+#[path = "../../src-tauri/src/sandbox.rs"] mod sandbox;
 #[path = "../../src-tauri/src/sidecar.rs"] mod sidecar;
 #[path = "../../src-tauri/src/stream.rs"] mod stream;
 #[path = "../../src-tauri/src/translate.rs"] mod translate;

@@ -3285,3 +3285,20 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 560px) { .lyric-card { grid-template-columns: minmax(0, 1fr); } }
 .theme-dots { display: inline-flex; gap: 6px; }
 .theme-dots i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.149); }
+
+/* ---- Dialog form, crash reports, stronger contrast ---------------------------------- */
+.dialog > form { display: contents; }
+.crash-report { max-height: 260px; margin: 0; padding: 12px; overflow: auto; border-radius: 10px; background: var(--surface-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.app-failed { display: grid; place-content: center; justify-items: center; gap: 16px; height: 100vh; }
+@media (prefers-contrast: more) {
+  :root { --hairline: rgba(255, 255, 255, 0.35); --muted: #d2ccd6; --faint: #b9b3be; }
+  :root[data-theme='light'] { --hairline: rgba(20, 18, 24, 0.45); --muted: #423e48; --faint: #56515d; }
+}
+@media (forced-colors: active) {
+  .stats-bars span, .mini-window::after { background: CanvasText; forced-color-adjust: none; }
+  button[aria-pressed='true'], button[aria-selected='true'], [aria-checked='true'], [aria-current='page'] { outline: 2px solid Highlight; }
+}
+/* Selected tabs are text on a tint of the accent: darker on light panels so they read. */
+:root[data-theme='light'] .product-shell:not([data-ambient]) :is(.segmented button[aria-selected='true'], .np-tabs [role='tab'][aria-selected='true'], .nav-item[aria-current='page'], .settings-nav button[aria-current='page']) {
+  color: color-mix(in srgb, var(--accent) 70%, black);
+}

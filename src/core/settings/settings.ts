@@ -91,6 +91,8 @@ export interface Settings {
   smartCrossfade: boolean;
   /** Startup, loading, memory and buffer figures over the app. */
   performanceOverlay: boolean;
+  /** Keep errors on this device to review and report. */
+  crashReports: boolean;
   /** Share the current song through Discord Rich Presence. */
   discordRpc: boolean;
   /** Last.fm scrobbles and "now playing" (keys and session are in the credential store). */
@@ -132,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   soundPerDevice: false,
   smartCrossfade: false,
   performanceOverlay: false,
+  crashReports: false,
   discordRpc: false,
   lastfm: false,
 };
@@ -183,6 +186,7 @@ export function parseSettings(raw: unknown): Settings {
     soundPerDevice: value.soundPerDevice === true,
     smartCrossfade: value.smartCrossfade === true,
     performanceOverlay: value.performanceOverlay === true,
+    crashReports: value.crashReports === true,
     discordRpc: value.discordRpc === true,
     lastfm: value.lastfm === true,
   };

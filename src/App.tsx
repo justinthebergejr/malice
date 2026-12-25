@@ -25,6 +25,8 @@ import { useLocalIndex } from './features/library/useLocalSearch';
 import { StatsPage } from './views/pages/StatsPage';
 import { LocalCollectionPage } from './views/pages/LocalPages';
 import { ImportDialog } from './views/ImportDialog';
+import { useCrashReports } from './features/crash/useCrashReports';
+import { CrashDialog } from './views/CrashDialog';
 import { surfaceColors } from './core/theme/custom';
 import { useDeviceSound } from './features/audio/useOutputs';
 import { MiniLink } from './features/mini/MiniLink';
@@ -213,6 +215,7 @@ export default function App() {
     engine.setCurves(settings.headphone ? [settings.headphone, settings.parametric] : [settings.parametric]);
   }, [engine, settings.headphone, settings.parametric]);
   useDeviceSound(settings, changeSettings);
+  const { crashes, dismiss: dismissCrashes } = useCrashReports(settings.crashReports);
   useEffect(markStarted, []);
   useEffect(() => {
     player.setTransitions(settings.crossfadeSec, settings.gapless, settings.smartCrossfade);
@@ -1029,6 +1032,7 @@ export default function App() {
               if (action === 'play-pause') togglePlay();
               else void (action === 'next' ? player.next() : player.previous());
             }} />}
+          {crashes.length > 0 && !dialogs && <CrashDialog crashes={crashes} version={appVersion} onClose={dismissCrashes} notify={setNotice} />}
           <PerformanceOverlay player={player} snapshot={snapshot} enabled={settings.performanceOverlay} />
           <div className="notice" role="status" aria-live="polite" data-visible={notice ? true : undefined}>{notice}</div>
         </>}>

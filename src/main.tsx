@@ -9,5 +9,5 @@ const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement)
 if (isTauri() && getCurrentWindow().label === "mini") {
   void import("./views/MiniWindow").then(({ MiniWindow }) => root.render(<React.StrictMode><MiniWindow /></React.StrictMode>));
 } else {
-  void import("./App").then(({ default: App }) => root.render(<React.StrictMode><App /></React.StrictMode>));
+  void Promise.all([import("./App"), import("./views/ErrorBoundary")]).then(([{ default: App }, { ErrorBoundary }]) => root.render(<React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>));
 }

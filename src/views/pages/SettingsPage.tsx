@@ -404,6 +404,9 @@ function AccountSection(props: SettingsPageProps) {
         <Row title="Performance overlay" hint="Startup, song load, buffer and memory.">
           <Switch label="Performance overlay" checked={settings.performanceOverlay} onChange={(performanceOverlay) => onChange({ performanceOverlay })} />
         </Row>
+        <Row title="Crash reports" hint="Kept on this device. You read each one before it's sent.">
+          <Switch label="Crash reports" checked={settings.crashReports} onChange={(crashReports) => onChange({ crashReports })} />
+        </Row>
         {licenses && (
           <details className="settings-licenses">
             <summary>Open-source licenses</summary>
