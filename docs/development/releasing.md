@@ -70,7 +70,7 @@ gh secret set AZURE_CLIENT_SECRET
 gh secret set AZURE_TENANT_ID
 ```
 
-After the first signed release, remove the "Not code-signed yet" note from the
+After the first signed Windows release, remove the Windows warning from the
 [release notes](../../.github/release-notes.md) and the install steps in the README.
 
 ## Publish and verify

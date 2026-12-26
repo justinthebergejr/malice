@@ -110,10 +110,8 @@ Get the installer for your system from [Releases](../../releases/latest):
 | `Malice_x.y.z_arm64-setup.exe` or `.msi` | Windows on ARM |
 | `Malice_x.y.z_aarch64.dmg` | Macs with Apple Silicon |
 
-Builds aren't code-signed yet:
-- **Windows:** SmartScreen says "Windows protected your PC". Click **More info → Run anyway**.
-- **macOS:** if it says the app is damaged, move it to Applications and run
-  `xattr -cr /Applications/Malice.app` once.
+From 1.1 the Mac app is signed and notarized by Apple. The Windows installers aren't
+code-signed yet: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 
 ## Building from source
 
@@ -159,9 +157,10 @@ includes earlier reviews and the [AI-assistance log](docs/archive/llm-log.md).
 
 ## Legal
 
-**Malice has no download or export feature.** It is a player for listening, with its own
-interface, theming and lyrics. To play smoothly, it keeps a size-limited playback cache in
-its own data folder, which you can clear in Settings.
+**Malice has no export feature.** It is a player for listening, with its own interface,
+theming and lyrics. To play smoothly, it keeps a size-limited playback cache in its own data
+folder, which you can clear in Settings. Songs you download for offline listening stay in
+that folder too, for playing in Malice.
 
 Malice connects to YouTube and YouTube Music. Your use of those services is still governed
 by their terms, policies, availability and regional restrictions.

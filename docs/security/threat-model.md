@@ -57,11 +57,11 @@ user → webview (React, renders third-party text)
 - Downloading and executing a third-party binary at launch is a supply-chain bet on
   GitHub release integrity. Pinning the expected hash in-repo would remove the
   "compromised release" case; not done yet, recorded as future work.
-- Unsigned builds. Telling a user to strip the quarantine attribute is itself a risk,
-  so the write-up recommends building from source instead.
+- Unsigned Windows installers. Telling a user to click past SmartScreen is itself a risk.
+  From 1.1 the Mac app is signed with a Developer ID certificate and notarized.
 - Updates are signed with Malice's own key (`updates.rs`), whose private half is a GitHub Actions
   secret and has no passphrase: anyone who could read that secret or change the release workflow
-  could ship an update. Installers themselves aren't signed until the certificates exist.
+  could ship an update. The Apple certificate is a GitHub Actions secret too.
 - The loopback token appears in the page's media URL, which is visible to anything that
   can read the webview's DOM or logs.
 
