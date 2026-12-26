@@ -6,7 +6,9 @@ import { invoke, listen } from './bridge';
 export interface MiniState {
   title: string | null; artist: string | null; artUrl: string | null;
   playing: boolean; positionSec: number; durationSec: number;
-  line: string | null; palette: ArtworkPalette; light: boolean;
+  palette: ArtworkPalette; light: boolean;
+  /** The four background colors of Cover Art Inspired; null for the solid look. */
+  gradient: readonly string[] | null;
 }
 export type MiniAction = 'play-pause' | 'next' | 'previous';
 const ACTIONS: readonly MiniAction[] = ['play-pause', 'next', 'previous'];

@@ -3269,11 +3269,58 @@ h1, h2, h3, p { margin: 0; }
 .performance-overlay > div { display: flex; justify-content: space-between; gap: 18px; }
 .performance-overlay dt { color: var(--muted); }
 .performance-overlay dd { margin: 0; }
-.mini-window { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 12px; overflow: hidden; background: var(--surface); color: var(--text); user-select: none; cursor: default; }
-.mini-window::after { content: ''; position: absolute; left: 0; bottom: 0; width: var(--progress); height: 2px; background: var(--accent); }
-.mini-window .art, .mini-window .track-artwork { flex: none; width: 60px; height: 60px; border-radius: 8px; pointer-events: none; }
-.mini-window-text { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; height: 100%; }
-.mini-window-controls { display: flex; align-items: center; }
+.mini-window { position: relative; display: flex; align-items: center; gap: 14px; height: 100vh; padding: 0 16px 0 12px; overflow: hidden; background: var(--bg); color: var(--text); user-select: none; cursor: default; }
+/* Cover Art Inspired: the shell's cover colors, still, under the same smoked glass. */
+.mini-window[data-ambient] {
+  --text: #fff;
+  --muted: rgba(255, 255, 255, 0.72);
+  --control-hover: rgba(255, 255, 255, 0.13);
+  background:
+    linear-gradient(rgba(18, 18, 22, 0.32), rgba(18, 18, 22, 0.32)),
+    radial-gradient(90% 170% at 0% 0%, var(--ambient-1), transparent 75%),
+    radial-gradient(90% 170% at 100% 0%, var(--ambient-2), transparent 75%),
+    radial-gradient(90% 170% at 0% 100%, var(--ambient-3), transparent 75%),
+    radial-gradient(90% 170% at 100% 100%, var(--ambient-4), transparent 75%),
+    var(--window);
+}
+:root[data-theme='light'] .mini-window[data-ambient] {
+  --text: #1f1b1d;
+  --muted: rgba(31, 27, 29, 0.72);
+  --control-hover: rgba(0, 0, 0, 0.08);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.45)),
+    radial-gradient(90% 170% at 0% 0%, var(--ambient-1), transparent 75%),
+    radial-gradient(90% 170% at 100% 100%, var(--ambient-4), transparent 75%),
+    var(--window);
+}
+.mini-window :is(.track-artwork, .artwork-fallback) { flex: none; width: 64px; height: 64px; border-radius: var(--radius-art); pointer-events: none; }
+.mini-window-text { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; height: 100%; }
+.mini-window .row-title { font-size: 14px; font-weight: 600; }
+.mini-window .row-subtitle { font-size: 12px; }
+.mini-window-rail { height: 4px; margin-top: 8px; border-radius: 2px; overflow: hidden; background: rgb(var(--ink) / 0.169); }
+.mini-window-rail i { display: block; width: var(--progress); height: 100%; border-radius: inherit; background: var(--scrubber-accent); }
+.mini-window-controls { display: flex; flex: none; align-items: center; gap: 4px; }
+.mini-window .transport-button { width: 34px; height: 34px; color: var(--text); }
+.mini-window .transport-button .icon { width: 18px; height: 18px; }
+.mini-window .play-button { width: 42px; height: 42px; box-shadow: none; }
+.mini-window .play-button .icon { width: 18px; height: 18px; }
+.mini-window-close { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; color: var(--muted); opacity: 0; transition: opacity 0.15s; }
+.mini-window-close .icon { width: 13px; height: 13px; }
+.mini-window:hover .mini-window-close, .mini-window-close:focus-visible { opacity: 1; }
+
+/* ---- Downloads and the connection --------------------------------------------------- */
+.downloaded-mark { display: inline-block; flex: none; margin-right: 6px; color: var(--text-soft); vertical-align: -2px; }
+.downloaded-mark .icon { width: 14px; height: 14px; }
+.row-subtitle > .inline-spinner { width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; }
+.download-progress { display: flex; flex-direction: column; gap: 8px; max-width: 360px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.download-bar { display: block; height: 4px; border-radius: 2px; overflow: hidden; background: rgb(var(--ink) / 0.169); }
+.download-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s; }
+.status-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--control-bg); color: var(--text-soft); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status-chip .icon { width: 15px; height: 15px; }
+.status-chip .download-bar { width: 48px; }
+.product-shell[data-layout='compact'] .status-chip :is(.status-chip-text, .download-bar) { display: none; }
+@media (max-width: 900px) { .status-chip .download-bar { display: none; } }
+@media (prefers-reduced-motion: reduce) { .download-bar i { transition: none; } }
 
 /* ---- Lyric translation and cards, saved themes -------------------------------------- */
 .lyric-extra { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 0.58em; font-weight: 600; line-height: 1.3; opacity: 0.75; }
@@ -3295,7 +3342,7 @@ h1, h2, h3, p { margin: 0; }
   :root[data-theme='light'] { --hairline: rgba(20, 18, 24, 0.45); --muted: #423e48; --faint: #56515d; }
 }
 @media (forced-colors: active) {
-  .stats-bars span, .mini-window::after { background: CanvasText; forced-color-adjust: none; }
+  .stats-bars span, .mini-window-rail i, .download-bar i { background: CanvasText; forced-color-adjust: none; }
   button[aria-pressed='true'], button[aria-selected='true'], [aria-checked='true'], [aria-current='page'] { outline: 2px solid Highlight; }
 }
 /* Selected tabs are text on a tint of the accent: darker on light panels so they read. */

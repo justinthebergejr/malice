@@ -14,10 +14,10 @@ const FILTERS: { value: SearchFilter; label: string }[] = [
 ];
 
 /** Window chrome: history, search, account, and (on Windows) the window buttons. */
-export function TitleBar({ canBack, canForward, onBack, onForward, query, onQuery, filter, onFilter, onSubmit, account, busy }: {
+export function TitleBar({ canBack, canForward, onBack, onForward, query, onQuery, filter, onFilter, onSubmit, account, status, busy }: {
   canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void;
   query: string; onQuery: (value: string) => void; filter: SearchFilter; onFilter: (value: SearchFilter) => void;
-  onSubmit: () => void; account: ReactNode; busy: boolean;
+  onSubmit: () => void; account: ReactNode; status?: ReactNode; busy: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -49,6 +49,7 @@ export function TitleBar({ canBack, canForward, onBack, onForward, query, onQuer
         <kbd aria-hidden="true">{shortcut}</kbd>
       </form>
       <div className="title-bar-end" data-tauri-drag-region>
+        {status}
         {account}
         {customWindowControls() && (
           <div className="window-controls">

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PlayerController } from '../../core/player/PlayerController';
 import type { PlayerSnapshot } from '../../core/player/types';
+import { useOnline } from '../offline/useOnline';
 
 const DELAYS_MS = [1000, 3000, 8000, 15_000, 30_000];
 
@@ -11,13 +12,7 @@ const DELAYS_MS = [1000, 3000, 8000, 15_000, 30_000];
  */
 export function useRecovery(player: PlayerController, snapshot: PlayerSnapshot): boolean {
   const attempts = useRef({ id: '', count: 0 });
-  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
-  useEffect(() => {
-    const change = () => setOnline(navigator.onLine !== false);
-    window.addEventListener('online', change);
-    window.addEventListener('offline', change);
-    return () => { window.removeEventListener('online', change); window.removeEventListener('offline', change); };
-  }, []);
+  const online = useOnline();
 
   const track = snapshot.track;
   const failed = snapshot.state === 'error' && track !== null && track.source !== 'local';

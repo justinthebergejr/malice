@@ -55,6 +55,10 @@ rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # Snap Layouts on hover over the title bar's maximize button.
 windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
+# Hides the mini player's window buttons.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSButton", "NSControl", "NSView", "NSResponder", "objc2-core-foundation"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

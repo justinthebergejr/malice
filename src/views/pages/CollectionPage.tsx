@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { browseMusic } from '../../core/platform/music';
 import { deletePlaylist, editPlaylist, removeFromPlaylist, savePlaylist } from '../../core/platform/accountActions';
-import type { MusicItem, MusicPage } from '../../core/music/types';
+import { trackItem, type MusicItem, type MusicPage } from '../../core/music/types';
 import { useLoad } from '../../features/music/useLoad';
+import { useDownload } from '../../features/offline/useOffline';
+import { useOnline } from '../../features/offline/useOnline';
 import type { MenuEntry } from '../ContextMenu';
+import { CollectionProgress, DownloadButton } from '../Downloads';
 import { Icon } from '../Icon';
 import { ArtistNames, Artwork, LikedArt, MixArt, PrimaryActions, isMix, Status, TrackList, countLabel, totalDuration } from '../media';
 import { useMusic } from '../MusicContext';
@@ -24,7 +27,14 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
   const music = useMusic();
   const covers = useCustomCovers();
   const kind = item.kind === 'album' ? 'album' : 'playlist';
-  const { data: page, busy, error, retry, setData } = useLoad<MusicPage>(`${kind}:${item.id}:${music.connected}`, () => browseMusic(item.id, kind));
+  // With no internet, a downloaded album or playlist opens from this device.
+  const online = useOnline();
+  const download = useDownload(item.id);
+  const offlineCopy = online || !download ? null
+    : download.collection.tracks.map(trackItem).filter((entry): entry is MusicItem => entry !== null);
+  const { data: page, busy, error, retry, setData } = useLoad<MusicPage>(
+    `${kind}:${item.id}:${music.connected}${offlineCopy ? ':saved' : ''}`,
+    async () => (offlineCopy ? { items: offlineCopy, continuation: null } : browseMusic(item.id, kind)));
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [editing, setEditing] = useState<'details' | 'delete' | null>(null);
   const items = page?.items ?? [];
@@ -134,9 +144,11 @@ export function CollectionPage({ item, onDeleted, inLibrary = null }: {
           <button type="button" className="button-tonal icon-only" aria-label="Delete playlist" title="Delete playlist"
             onClick={() => setEditing('delete')}><Icon name="trash" /></button>
         )}
+        <DownloadButton item={item} />
         <button type="button" className="button-tonal icon-only" aria-label={`More for ${title}`}
           onClick={(event) => music.menu(event, item)}><Icon name="more" /></button>
       </PrimaryActions>
+      <CollectionProgress id={item.id} />
       {busy && !page && <TrackList items={[]} label={title} showAlbum={kind === 'playlist'} liked={liked} placeholder />}
       <Status busy={false} error={error} onRetry={retry} empty={page && items.length === 0 ? 'No songs' : null} />
       {items.length > 0 && <TrackList items={items} label={title} showAlbum={kind === 'playlist'} liked={liked} extraMenu={rowMenu} source={item} />}

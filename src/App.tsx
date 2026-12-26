@@ -19,8 +19,10 @@ import { usePlayer } from './features/player/usePlayer';
 import { useGlobalShortcuts } from './features/player/useGlobalShortcuts';
 import { spend, upcoming } from './core/player/preload';
 import { useListeningHistory } from './features/history/useHistory';
-import { useOfflineDownloads } from './features/offline/useOffline';
-import { isOffline, MAX_OFFLINE_TRACKS, removeOffline, saveOffline } from './core/offline/offline';
+import { playableNow, useOfflineDownloads } from './features/offline/useOffline';
+import { isOnline } from './features/offline/useOnline';
+import { ConnectionStatus } from './views/Downloads';
+import { getOffline, isOffline, MAX_OFFLINE_TRACKS, removeOffline, saveOffline } from './core/offline/offline';
 import { useLocalIndex } from './features/library/useLocalSearch';
 import { StatsPage } from './views/pages/StatsPage';
 import { LocalCollectionPage } from './views/pages/LocalPages';
@@ -159,7 +161,7 @@ export default function App() {
   const song = swap && snapshot.track?.id === swap.videoTrackId ? swap.original : snapshot.track;
   useSession(player, snapshot, song, settings.resume);
   const recovering = useRecovery(player, snapshot);
-  useOfflineDownloads(desktop);
+  useOfflineDownloads(desktop, (title, { done, total }) => setNotice(done === total ? `Downloaded ${title}` : `Downloaded ${done} of ${total} songs from ${title}`));
   const localIndex = useLocalIndex(library.sections);
   // Each start of a song is its own play, including Repeat one.
   const starts = useRef({ ended: false, count: 0 });
@@ -626,7 +628,7 @@ export default function App() {
 
   // ---- Music actions shared by every view -------------------------------------------
 
-  const playItems = useCallback((items: MusicItem[], index: number, shuffle = false, from?: MusicItem) => {
+  const startItems = useCallback((items: MusicItem[], index: number, shuffle = false, from?: MusicItem) => {
     const playable = items.map((item, original) => ({ item, original }))
       .filter(({ item }) => item.kind === 'song' && item.available);
     if (!playable.length) return;
@@ -638,10 +640,20 @@ export default function App() {
     if (shuffle) { start = Math.floor(Math.random() * queue.length); player.setShuffle(true); }
     void player.playQueue(queue, start).catch(() => note('Music playback failed'));
   }, [note, player]);
+  // Offline, only songs on this device go in the queue.
+  const playItems = useCallback((items: MusicItem[], index: number, shuffle = false, from?: MusicItem) => {
+    if (isOnline()) { startItems(items, index, shuffle, from); return; }
+    void playableNow(items).then((here) => {
+      if (here.some((item) => item.kind === 'song' && item.available)) startItems(here, index, shuffle, from);
+      else setNotice('Not downloaded');
+    });
+  }, [startItems]);
 
   const tracksOf = useCallback(async (item: MusicItem) => {
     if (item.kind === 'song') return [item];
     if (item.kind === 'artist') return [];
+    const saved = isOnline() ? undefined : getOffline().find((entry) => entry.item.id.replace(/^VL/u, '') === item.id.replace(/^VL/u, ''));
+    if (saved) return saved.tracks.map(trackItem).filter((entry): entry is MusicItem => entry !== null);
     // Mixes YouTube serves only as a queue (artist mixes, radios) can't be browsed as a page.
     const mix = item.kind === 'playlist' && /^(VL)?RD/u.test(item.id) && !/^(VL)?RDCLAK/u.test(item.id);
     if (mix) {
@@ -844,6 +856,7 @@ export default function App() {
     canPlay, currentId, playing: snapshot.state === 'playing',
     playItems, playCollection, enqueue, open: openItem, menu: openMenu, songMenu,
     playVideos: (items, index) => { if (!canPlay) return; setVideoMode(true); playItems(items, index); },
+    download: desktop ? (item) => void makeOffline(item) : undefined,
     connected, notify: setNotice, libraryChanged, newPlaylist: (songs = []) => setDialog({ kind: 'create', songs }), follows,
   };
 
@@ -1042,6 +1055,7 @@ export default function App() {
               setFilter(value);
               if (route.name === 'search') go({ ...route, filter: value }, true);
             }} onSubmit={submitSearch} busy={busy === 'Resolving…'}
+            status={desktop && <ConnectionStatus onOpen={() => go({ name: 'library', tab: 'offline' })} />}
             account={
               <AccountButton phase={account.phase} busy={account.busy} error={account.error} profile={account.profile}
                 nativeAvailable={native} onConnect={() => void account.connect()} onCancel={account.cancel}
@@ -1054,7 +1068,7 @@ export default function App() {
           {dialogs}
           {account.device && <DeviceSignIn device={account.device} onCancel={account.cancel} />}
           {desktop && <MiniLink song={song} playing={snapshot.state === 'playing' || snapshot.state === 'loading'} positionSec={snapshot.positionSec}
-            durationSec={snapshot.durationSec} palette={palette} light={lightTheme} onAction={(action) => {
+            durationSec={snapshot.durationSec} palette={palette} artwork={settings.colorScheme === 'artwork'} light={lightTheme} onAction={(action) => {
               if (action === 'play-pause') togglePlay();
               else void (action === 'next' ? player.next() : player.previous());
             }} />}

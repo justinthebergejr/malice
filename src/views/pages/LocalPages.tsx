@@ -1,9 +1,11 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { trackItem, type MusicItem } from '../../core/music/types';
 import { deleteSmart, getSmart, runSmart, saveSmart, subscribeSmart, type SmartPlaylist } from '../../core/library/smart';
-import { cacheName, removeOffline } from '../../core/offline/offline';
+import { removeOffline } from '../../core/offline/offline';
+import { progressOf } from '../../core/offline/progress';
 import { useHistory } from '../../features/history/useHistory';
-import { useOffline, useOfflineReady } from '../../features/offline/useOffline';
+import { useDownloads, useOffline } from '../../features/offline/useOffline';
+import { CollectionProgress } from '../Downloads';
 import { useMusic } from '../MusicContext';
 import { SmartDialog } from '../SmartDialog';
 import { Icon } from '../Icon';
@@ -46,16 +48,17 @@ export function SmartGrid({ liked, onOpen }: { liked: MusicItem[]; onOpen: (id: 
 export function OfflineGrid({ onOpen }: { onOpen: (id: string, title: string) => void }) {
   const music = useMusic();
   const collections = useOffline();
-  const ready = useOfflineReady();
+  const { ready, failed } = useDownloads();
   return (
     <>
       <Status busy={false} error={null} empty={collections.length ? null : 'No downloads. Right-click an album or playlist to add one.'} />
       <CardGrid label="Downloads">
-        {collections.map(({ item, tracks }) => {
-          const done = tracks.filter((track) => ready.has(cacheName(track.id) ?? '')).length;
+        {collections.map((collection) => {
+          const { item, tracks } = collection;
+          const { done, total } = progressOf([collection], ready, failed);
           return <MediaCard key={item.id} item={{ ...item, artUrl: item.artUrl ?? tracks[0]?.artUrl ?? null }} onOpen={() => onOpen(item.id, item.title)}
             onPlay={() => { const items = tracks.map(trackItem).filter((entry): entry is MusicItem => entry !== null); music.playItems(items, firstPlayable(items)); }}
-            subtitle={done === tracks.length ? songs(done) : `${done} of ${tracks.length} downloaded`} />;
+            subtitle={done === total ? songs(tracks.length) : `${done} of ${total} downloaded`} />;
         })}
       </CardGrid>
     </>
@@ -68,7 +71,6 @@ export function LocalCollectionPage({ kind, id, liked, onGone }: { kind: LocalKi
   const history = useHistory();
   const smart = useSmart().find((entry) => entry.id === id);
   const saved = useOffline().find((entry) => entry.item.id === id);
-  const ready = useOfflineReady();
   const [editing, setEditing] = useState(false);
   // A shuffled list keeps its order while the page is open, rather than reshuffling per play.
   const [openedWith] = useState(history);
@@ -77,7 +79,6 @@ export function LocalCollectionPage({ kind, id, liked, onGone }: { kind: LocalKi
     : (saved?.tracks ?? []).map(trackItem).filter((item): item is MusicItem => item !== null)), [history, kind, liked, openedWith, saved, smart]);
   const title = kind === 'smart' ? smart?.name : saved?.item.title;
   if (!title) return <div className="page"><p className="view-status">No longer here</p></div>;
-  const done = saved ? saved.tracks.filter((track) => ready.has(cacheName(track.id) ?? '')).length : 0;
   return (
     <div className="page">
       <header className="page-header">
@@ -93,9 +94,9 @@ export function LocalCollectionPage({ kind, id, liked, onGone }: { kind: LocalKi
       {items.length > 0 && <div className="songs-summary">
         <PrimaryActions disabled={!music.canPlay} onPlay={() => music.playItems(items, firstPlayable(items))}
           onShuffle={() => music.playItems(items, firstPlayable(items), true)} />
-        <span className="summary-meta">{saved && kind === 'offline' && done < saved.tracks.length ? `${done} of ${saved.tracks.length} downloaded · ` : ''}
-          {songs(items.length)} · {totalDuration(items)}</span>
+        <span className="summary-meta">{songs(items.length)} · {totalDuration(items)}</span>
       </div>}
+      {kind === 'offline' && <CollectionProgress id={id} />}
       <Status busy={false} error={null} empty={items.length ? null : 'No songs match yet'} />
       {items.length > 0 && <TrackList items={items} label={title} />}
       {editing && smart && <SmartDialog initial={smart} onClose={() => setEditing(false)}

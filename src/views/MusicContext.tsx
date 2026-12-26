@@ -20,6 +20,8 @@ export interface MusicActions {
   songMenu: (item: MusicItem, context?: MusicItem[], extra?: MenuEntry[]) => SongMenu;
   /** Play music videos as videos: turns video mode on, then plays from `index`. */
   playVideos: (items: MusicItem[], index: number) => void;
+  /** Save an album or playlist for offline listening; undefined where that isn't possible. */
+  download?: (item: MusicItem) => void;
   /** Signed in to YouTube Music. */
   connected: boolean;
   /** Short confirmation at the bottom of the window. */

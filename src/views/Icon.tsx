@@ -8,13 +8,16 @@ export type IconName =
   | 'panel-collapse' | 'panel-expand' | 'folder' | 'checks' | 'artist' | 'album' | 'sign-out'
   | 'verified' | 'channel' | 'video' | 'music' | 'fullscreen' | 'fullscreen-exit' | 'theater' | 'check'
   | 'lyrics' | 'info' | 'plus' | 'edit' | 'trash' | 'playlist-add' | 'arrow-up' | 'arrow-down' | 'speed' | 'palette'
-  | 'speaker' | 'plug' | 'sparkles' | 'waveform' | 'immersive' | 'typography' | 'pin' | 'radio' | 'server' | 'moon' | 'chart' | 'download' | 'pip' | 'image';
+  | 'speaker' | 'plug' | 'sparkles' | 'waveform' | 'immersive' | 'typography' | 'pin' | 'radio' | 'server' | 'moon' | 'chart' | 'download' | 'pip' | 'image'
+  | 'downloaded' | 'offline';
 
 const PATHS: Record<IconName, ReactNode> = {
   image: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><circle cx="9" cy="9.5" r="1.5" /><path d="m4.5 17 4.5-4 3.5 3 3-2.5 4 3.5" /></>,
   pip: <><rect x="3.5" y="5" width="17" height="14" rx="2" /><rect x="12" y="12" width="6" height="4.5" rx="0.8" fill="currentColor" /></>,
   chart: <path d="M5 19.5v-6M12 19.5v-15M19 19.5v-10" />,
   download: <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
+  downloaded: <><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" /><path stroke="var(--bg)" strokeWidth="2.2" d="M12 7.5v8M8.5 12.2l3.5 3.5 3.5-3.5" /></>,
+  offline: <path d="M4 4l16 16M5 12.5a10 10 0 0 1 4.2-2.5M13.5 9.6a10 10 0 0 1 5.5 2.9M8.3 15.8a5.3 5.3 0 0 1 6.2-.9M2.5 9a14 14 0 0 1 4-2.7M11 5a14 14 0 0 1 10.5 4M12 19.2v.1" />,
   moon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />,
   server: <><rect x="4" y="4.5" width="16" height="6" rx="1.5" /><rect x="4" y="13.5" width="16" height="6" rx="1.5" /><path d="M8 7.5h.01M8 16.5h.01" /></>,
   plus: <path d="M12 5v14M5 12h14" />,

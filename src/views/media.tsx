@@ -11,6 +11,8 @@ import { useMusic } from './MusicContext';
 import { browseMusic } from '../core/platform/music';
 import { useCover } from '../features/library/useCover';
 import { artFor, useCustomCovers } from '../features/library/useCustomCovers';
+import { useDownloads, useMissingOffline } from '../features/offline/useOffline';
+import { CollectionMark, DownloadedMark } from './Downloads';
 
 /** Remote cover with a quiet fallback. Never substitutes invented art. */
 export function Artwork({ url, round, large, icon = 'album', className, fallback }: {
@@ -114,7 +116,7 @@ export function MediaCard({ item, subtitle, art, round, onOpen, onPlay, menu = t
       </div>
       <div className="media-card-meta">
         <span className="media-card-title" title={item.title}>{item.title}</span>
-        <span className="media-card-subtitle">{subtitle}</span>
+        <span className="media-card-subtitle">{playable && <CollectionMark id={item.id} />}{subtitle}</span>
       </div>
     </div>
   );
@@ -246,6 +248,8 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
   const music = useMusic();
   const covers = useCustomCovers();
   useRatingsVersion();
+  const downloads = useDownloads();
+  const missing = useMissingOffline(items);
   // Only show columns some row has data for: some playlists carry no album names and
   // plain channel uploads no durations or play counts. A placeholder shows the usual set.
   showAlbum = showAlbum && (placeholder || items.some((item) => item.album));
@@ -281,10 +285,11 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
       ))}
       {items.map((item, index) => {
         const current = item.kind === 'song' && item.id === music.currentId;
-        const disabled = item.kind === 'song' && (!item.available || !music.canPlay);
+        const notHere = item.kind === 'song' && missing?.has(item.id) === true;
+        const disabled = item.kind === 'song' && (!item.available || !music.canPlay || notHere);
         return (
           <div className="track-row" role="row" key={`${index}:${item.id}`} data-current={current || undefined}
-            data-unavailable={!item.available || undefined}
+            data-unavailable={!item.available || notHere || undefined}
             onContextMenu={(event) => music.menu(event, item, items, extraMenu?.(item, index))}
             onDoubleClick={() => { if (!disabled) activate(item, index); }}>
             <span className="col-index" role="cell">
@@ -296,7 +301,11 @@ export function TrackList({ items, label, showAlbum = true, detail, numbered = t
               <Artwork url={artFor(item, covers)} round={item.kind === 'artist'} />
               <span className="title-stack">
                 <span className="row-title" title={item.title}>{item.title}</span>
-                <span className="row-subtitle">{item.available
+                <span className="row-subtitle">
+                  {item.kind === 'song' && (downloads.ready.has(item.id) ? <DownloadedMark />
+                    : downloads.current === item.id ? <span className="inline-spinner" role="img" aria-label="Downloading" title="Downloading" /> : null)}
+                  {notHere && <span className="sr-only">Not downloaded. </span>}
+                  {item.available
                   ? (item.kind === 'song' ? <ArtistNames text={item.artist} links={item.artists} /> : (item.artist || 'Unknown artist'))
                   : 'Unavailable'}</span>
               </span>
