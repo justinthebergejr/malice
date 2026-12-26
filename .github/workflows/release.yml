@@ -10,6 +10,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      signing_test:
+        description: Only test Mac signing; publish nothing
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -18,7 +23,81 @@ permissions:
   attestations: write
 
 jobs:
+  # Started by hand with "signing_test" on: signs and notarizes the Mac app and checks that
+  # macOS accepts it. It can't write to the repository, so it can't release anything.
+  signing-test:
+    if: ${{ inputs.signing_test }}
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the certificate, its password and the Apple account
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || { echo "::error::$name is missing"; exit 1; }
+          done
+          keychain="$RUNNER_TEMP/check.keychain-db"
+          security create-keychain -p check "$keychain"
+          security unlock-keychain -p check "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 -D > "$RUNNER_TEMP/check.p12"
+          security import "$RUNNER_TEMP/check.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign \
+            || { echo "::error::APPLE_CERTIFICATE or APPLE_CERTIFICATE_PASSWORD is wrong"; exit 1; }
+          security find-identity -p codesigning "$keychain" | grep -qF "\"$APPLE_SIGNING_IDENTITY\"" \
+            || { echo "::error::APPLE_SIGNING_IDENTITY does not match the certificate"; exit 1; }
+          security delete-keychain "$keychain"
+          rm "$RUNNER_TEMP/check.p12"
+          xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" > /dev/null \
+            || { echo "::error::Apple refused APPLE_ID, APPLE_PASSWORD or APPLE_TEAM_ID"; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: aarch64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build, sign and notarize
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: npm run tauri build -- --target aarch64-apple-darwin --config src-tauri/tauri.release.conf.json
+
+      - name: Check that macOS accepts the app in the installer
+        run: |
+          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          test -s "$bundle"/macos/*.app.tar.gz.sig
+          mkdir "$RUNNER_TEMP/dmg"
+          hdiutil attach "$bundle"/dmg/*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/dmg/Malice.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+
   create-release:
+    if: ${{ !inputs.signing_test }}
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.release.outputs.id }}

@@ -44,6 +44,12 @@ gh secret set APPLE_PASSWORD           # the app-specific password
 gh secret set APPLE_TEAM_ID
 ```
 
+6. Test it. This signs and notarizes the Mac app without publishing anything:
+
+```bash
+gh workflow run release.yml -f signing_test=true
+```
+
 ### Windows (Azure Artifact Signing, paid)
 
 Shows a verified publisher. SmartScreen can still warn until the app has some reputation.
