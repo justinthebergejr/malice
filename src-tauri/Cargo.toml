@@ -37,7 +37,7 @@ aes-gcm = "0.10.3"
 # Turns the sync passphrase into a key, slowly on purpose.
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # Query builders/parsers only; network IO stays in our bounded, credential-free adapter.
-ytmapi-rs = { version = "=0.3.4", default-features = false, features = ["rustls"] }
+ytmapi-rs = { version = "=0.4.0", default-features = false, features = ["rustls"] }
 roxmltree = "0.20"
 # Discord Rich Presence over the local Discord IPC socket.
 discord-rich-presence = "1"
