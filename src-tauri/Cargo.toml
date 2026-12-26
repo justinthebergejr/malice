@@ -38,7 +38,7 @@ aes-gcm = "0.10.3"
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # Query builders/parsers only; network IO stays in our bounded, credential-free adapter.
 ytmapi-rs = { version = "=0.3.4", default-features = false, features = ["rustls"] }
-roxmltree = "0.20"
+roxmltree = "0.21"
 # Discord Rich Presence over the local Discord IPC socket.
 discord-rich-presence = "1"
 # Last.fm request signatures.
