@@ -16,7 +16,7 @@
 - Smart crossfade skips silence between songs.
 
 **Library**
-- Downloads for offline listening: right-click an album or playlist.
+- Download albums and playlists for offline listening, with progress and marks on saved songs.
 - Smart playlists, and playlist import from Spotify or Apple Music exports.
 - Listening stats with a yearly recap, kept on your device.
 - Encrypted sync through your own iCloud Drive, Dropbox or Syncthing folder.
