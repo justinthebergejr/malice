@@ -144,7 +144,7 @@ jobs:
           # The publish job writes latest.json once; parallel builds would overwrite each other.
           uploadUpdaterJson: false
 
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
